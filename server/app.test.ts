@@ -227,3 +227,63 @@ test('бутстрап: инвайт из окружения работает, �
     },
     { bootstrapInvite: 'BOOT-1', ownerHandle: 'boss3' },
   ));
+
+test('профиль отдаёт счётчики, подписка идемпотентна, на себя подписаться нельзя', () =>
+  withServer(async (call) => {
+    const anna = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'anna', name: 'Анна' })).json;
+    const boris = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'boris', name: 'Борис' })).json;
+
+    assert.equal((await call('GET', '/api/profiles/anna')).status, 401);
+
+    let card = (await call('GET', '/api/profiles/anna', undefined, boris.token)).json.profile;
+    assert.equal(card.followersCount, 0);
+    assert.equal(card.isFollowing, false);
+    assert.equal(card.isSelf, false);
+
+    // Повторная подписка не создаёт дубль и не падает.
+    assert.equal((await call('POST', '/api/profiles/anna/follow', {}, boris.token)).status, 200);
+    assert.equal((await call('POST', '/api/profiles/anna/follow', {}, boris.token)).status, 200);
+    card = (await call('GET', '/api/profiles/anna', undefined, boris.token)).json.profile;
+    assert.equal(card.followersCount, 1);
+    assert.equal(card.isFollowing, true);
+
+    const own = (await call('GET', '/api/profiles/boris', undefined, boris.token)).json.profile;
+    assert.equal(own.isSelf, true);
+    assert.equal(own.followingCount, 1);
+
+    assert.equal((await call('POST', '/api/profiles/boris/follow', {}, boris.token)).status, 400);
+    assert.equal((await call('POST', '/api/profiles/nobody/follow', {}, boris.token)).status, 404);
+
+    assert.equal((await call('DELETE', '/api/profiles/anna/follow', undefined, boris.token)).status, 200);
+    card = (await call('GET', '/api/profiles/anna', undefined, anna.token)).json.profile;
+    assert.equal(card.followersCount, 0);
+  }));
+
+test('свой профиль можно править, длина полей проверяется', () =>
+  withServer(async (call) => {
+    const { token } = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'vera', name: 'Вера' })).json;
+    assert.equal((await call('PATCH', '/api/me', { name: 'Вера П' })).status, 401);
+
+    const ok = await call('PATCH', '/api/me', { name: 'Вера Петрова', city: 'Москва', bio: 'Люблю музыку' }, token);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.profile.name, 'Вера Петрова');
+    assert.equal(ok.json.profile.city, 'Москва');
+    assert.equal(ok.json.profile.bio, 'Люблю музыку');
+
+    assert.equal((await call('PATCH', '/api/me', { bio: 'x'.repeat(301) }, token)).status, 400);
+    assert.equal((await call('PATCH', '/api/me', {}, token)).status, 400);
+  }));
+
+test('лента и профиль показывают ник автора', () =>
+  withServer(async (call) => {
+    const { token } = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'gala', name: 'Гала' })).json;
+    await call('POST', '/api/posts', { type: 'text', content: 'мой пост' }, token);
+
+    const feed = (await call('GET', '/api/posts')).json.posts;
+    assert.equal(feed[0].authorHandle, 'gala');
+
+    const page = (await call('GET', '/api/profiles/gala', undefined, token)).json;
+    assert.equal(page.profile.postsCount, 1);
+    assert.equal(page.posts.length, 1);
+    assert.equal(page.posts[0].content, 'мой пост');
+  }));

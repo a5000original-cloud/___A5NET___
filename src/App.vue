@@ -5,12 +5,17 @@
     :profile="profile"
     @back="view = 'feed'"
   />
-  <ProfileView v-else-if="view === 'profile' && profile" :handle="profile.handle" @back="view = 'feed'" />
+  <ProfileView
+    v-else-if="view === 'profile' && profileHandle"
+    :handle="profileHandle"
+    @back="view = 'feed'"
+  />
   <FeedView
     v-else
     :is-owner="profile?.role === 'owner'"
     @control="view = 'control'"
-    @profile="view = 'profile'"
+    @profile="profile && openProfile(profile.handle)"
+    @open-profile="openProfile"
     @logout="logout"
   />
 </template>
@@ -26,6 +31,13 @@ import { clearToken, getToken, loadMe, type Profile } from './api';
 const loggedIn = ref(!!getToken());
 const profile = ref<Profile | null>(null);
 const view = ref<'feed' | 'control' | 'profile'>('feed');
+// Какой профиль открыт: свой или другого участника по клику в ленте.
+const profileHandle = ref<string | null>(null);
+
+function openProfile(handle: string) {
+  profileHandle.value = handle;
+  view.value = 'profile';
+}
 
 async function refreshProfile() {
   if (!loggedIn.value) return;

@@ -34,6 +34,18 @@ export interface Profile {
   role: 'owner' | 'admin' | 'member';
 }
 
+// Карточка профиля на странице человека: счётчики и признак подписки.
+export interface ProfileCard extends Profile {
+  bio: string;
+  city: string;
+  avatarUrl: string;
+  postsCount: number;
+  followersCount: number;
+  followingCount: number;
+  isFollowing: boolean;
+  isSelf: boolean;
+}
+
 export interface SiteStats {
   profiles: number;
   posts: number;
@@ -51,6 +63,7 @@ export interface Post {
   id: string;
   authorId: string;
   authorName: string;
+  authorHandle: string;
   authorKind: 'human' | 'bot';
   type: string;
   title: string;
@@ -76,4 +89,15 @@ export interface PremiumItem {
   type: string;
   rarity: string;
   description: string;
+}
+
+// Страница профиля вместе с постами автора.
+export async function loadProfile(handle: string): Promise<{ profile: ProfileCard; posts: Post[] }> {
+  return api<{ profile: ProfileCard; posts: Post[] }>('GET', `/api/profiles/${encodeURIComponent(handle)}`);
+}
+
+// Подписка и отписка: сервер идемпотентен, повторное нажатие безопасно.
+export async function setFollow(handle: string, follow: boolean): Promise<void> {
+  const path = `/api/profiles/${encodeURIComponent(handle)}/follow`;
+  await api(follow ? 'POST' : 'DELETE', path);
 }

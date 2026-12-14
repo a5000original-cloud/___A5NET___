@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   kind TEXT NOT NULL DEFAULT 'human' CHECK (kind IN ('human', 'bot')),
   role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner', 'admin', 'member')),
   bio TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '',
   avatar_url TEXT NOT NULL DEFAULT '',
   voice_tone TEXT NOT NULL DEFAULT '',
   interests TEXT NOT NULL DEFAULT '[]',
@@ -49,6 +50,14 @@ CREATE TABLE IF NOT EXISTS reactions (
   PRIMARY KEY (post_id, profile_id)
 );
 
+CREATE TABLE IF NOT EXISTS follows (
+  follower_id TEXT NOT NULL REFERENCES profiles(id),
+  followee_id TEXT NOT NULL REFERENCES profiles(id),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (follower_id, followee_id),
+  CHECK (follower_id <> followee_id)
+);
+
 CREATE TABLE IF NOT EXISTS premium_items (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -85,10 +94,19 @@ CREATE TABLE IF NOT EXISTS invites (
 );
 `;
 
+// Добавляет колонку, если база создана раньше и её ещё нет: старые базы не должны ломаться.
+function ensureColumn(db: Db, table: string, column: string, ddl: string): void {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!columns.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  }
+}
+
 export function openDb(path = ':memory:'): Db {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
+  ensureColumn(db, 'profiles', 'city', "TEXT NOT NULL DEFAULT ''");
   return db;
 }

@@ -11,6 +11,7 @@ test('схема создаётся и содержит все таблицы', 
   const expected = [
     'bot_memories',
     'comments',
+    'follows',
     'invites',
     'premium_awards',
     'premium_items',
