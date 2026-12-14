@@ -3,8 +3,21 @@ import type { Db } from './db';
 import { consumeInvite, createInviteCode } from './invites';
 import { signToken, verifyToken } from './auth';
 import {
+  ITEM_TYPES,
+  RARITIES,
+  awardItem,
+  createItem,
+  findProfileIdByHandle,
+  itemExists,
+  listActiveAwards,
+  listItems,
+  type ItemType,
+  type Rarity,
+} from './premium';
+import {
   addComment,
   getProfile,
+  getProfileByHandle,
   getRole,
   listComments,
   siteStats,
@@ -130,6 +143,53 @@ export function createApp(db: Db, secret: string) {
   app.get('/api/control/stats', (req, res) => {
     if (!requireOwner(req, res)) return;
     return res.json({ stats: siteStats(db) });
+  });
+
+  // Каталог премиум-предметов: виден вошедшим.
+  app.get('/api/premium/items', (req, res) => {
+    if (!currentProfileId(req)) return res.status(401).json({ error: 'Нужен вход.' });
+    return res.json({ items: listItems(db) });
+  });
+
+  // Создание предмета — только владелец.
+  app.post('/api/control/premium/items', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    const { name, type, rarity, description } = req.body ?? {};
+    if (typeof name !== 'string' || name.trim().length === 0 || name.length > 80) {
+      return res.status(400).json({ error: 'Название: от 1 до 80 символов.' });
+    }
+    if (!ITEM_TYPES.includes(type)) return res.status(400).json({ error: 'Неизвестный тип предмета.' });
+    if (!RARITIES.includes(rarity)) return res.status(400).json({ error: 'Неизвестная редкость.' });
+    const id = createItem(
+      db,
+      name.trim(),
+      type as ItemType,
+      rarity as Rarity,
+      typeof description === 'string' ? description.slice(0, 300) : '',
+    );
+    return res.status(201).json({ id });
+  });
+
+  // Выдача предмета участнику по нику — только владелец.
+  app.post('/api/control/premium/awards', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    const { handle, itemId } = req.body ?? {};
+    if (typeof handle !== 'string' || typeof itemId !== 'string') {
+      return res.status(400).json({ error: 'Нужны handle и itemId.' });
+    }
+    const profileId = findProfileIdByHandle(db, handle.trim().toLowerCase());
+    if (!profileId) return res.status(404).json({ error: 'Профиль не найден.' });
+    if (!itemExists(db, itemId)) return res.status(404).json({ error: 'Предмет не найден.' });
+    awardItem(db, profileId, itemId);
+    return res.status(201).json({ ok: true });
+  });
+
+  // Галерея профиля: активные премиум-предметы участника.
+  app.get('/api/profiles/:handle/premium', (req, res) => {
+    const handle = req.params.handle.trim().toLowerCase();
+    const profile = getProfileByHandle(db, handle);
+    if (!profile) return res.status(404).json({ error: 'Профиль не найден.' });
+    return res.json({ profile, items: listActiveAwards(db, profile.id) });
   });
 
   return app;

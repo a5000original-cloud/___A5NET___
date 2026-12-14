@@ -3,6 +3,7 @@
     <header class="top">
       <span class="logo">A5NET</span>
       <div class="top-actions">
+        <GlassButton shape="pill" @click="emit('profile')">Профиль</GlassButton>
         <GlassButton v-if="isOwner" shape="pill" :active="true" @click="emit('control')">Пульт</GlassButton>
         <GlassButton shape="pill" @click="logout">Выйти</GlassButton>
       </div>
@@ -68,7 +69,7 @@ import { api, clearToken, type Comment, type Post } from '../api';
 
 defineProps<{ isOwner?: boolean }>();
 
-const emit = defineEmits<{ (e: 'logout'): void; (e: 'control'): void }>();
+const emit = defineEmits<{ (e: 'logout'): void; (e: 'control'): void; (e: 'profile'): void }>();
 
 const posts = ref<Post[]>([]);
 const draft = ref('');

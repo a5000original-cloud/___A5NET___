@@ -148,6 +148,13 @@ export function getProfile(db: Db, profileId: string): ProfileView | null {
   return row ?? null;
 }
 
+export function getProfileByHandle(db: Db, handle: string): ProfileView | null {
+  const row = db
+    .prepare('SELECT id, handle, name, kind, role FROM profiles WHERE handle = ?')
+    .get(handle) as ProfileView | undefined;
+  return row ?? null;
+}
+
 export function getRole(db: Db, profileId: string): string | null {
   const row = db.prepare('SELECT role FROM profiles WHERE id = ?').get(profileId) as { role: string } | undefined;
   return row?.role ?? null;
