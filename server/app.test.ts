@@ -114,3 +114,16 @@ test('подделанный токен не даёт доступ', () =>
   withServer(async (call) => {
     assert.equal((await call('POST', '/api/posts', { type: 'text', content: 'x' }, 'some-id.deadbeef')).status, 401);
   }));
+
+test('текущий профиль отдаёт роль, без входа — ошибка', () =>
+  withServer(async (call, db) => {
+    assert.equal((await call('GET', '/api/me')).status, 401);
+    const token = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'olga', name: 'Ольга' })).json.token;
+    const me = await call('GET', '/api/me', undefined, token);
+    assert.equal(me.status, 200);
+    assert.equal(me.json.profile.handle, 'olga');
+    assert.equal(me.json.profile.role, 'member');
+    assert.equal(me.json.profile.kind, 'human');
+    setRoleByHandle(db, 'olga', 'owner');
+    assert.equal((await call('GET', '/api/me', undefined, token)).json.profile.role, 'owner');
+  }));

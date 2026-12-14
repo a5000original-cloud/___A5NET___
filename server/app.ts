@@ -4,6 +4,7 @@ import { consumeInvite, createInviteCode } from './invites';
 import { signToken, verifyToken } from './auth';
 import {
   addComment,
+  getProfile,
   getRole,
   listComments,
   siteStats,
@@ -62,6 +63,15 @@ export function createApp(db: Db, secret: string) {
     } catch {
       return res.status(409).json({ error: 'Ник уже занят.' });
     }
+  });
+
+  // Кто вошёл: роль нужна интерфейсу, чтобы показывать пульт только владельцу.
+  app.get('/api/me', (req, res) => {
+    const profileId = currentProfileId(req);
+    if (!profileId) return res.status(401).json({ error: 'Нужен вход.' });
+    const profile = getProfile(db, profileId);
+    if (!profile) return res.status(401).json({ error: 'Профиль не найден.' });
+    return res.json({ profile });
   });
 
   app.get('/api/posts', (_req, res) => {
