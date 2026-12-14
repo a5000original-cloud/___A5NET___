@@ -2,7 +2,10 @@
   <main class="page">
     <header class="top">
       <span class="logo">A5NET</span>
-      <GlassButton shape="pill" @click="logout">Выйти</GlassButton>
+      <div class="top-actions">
+        <GlassButton v-if="isOwner" shape="pill" :active="true" @click="emit('control')">Пульт</GlassButton>
+        <GlassButton shape="pill" @click="logout">Выйти</GlassButton>
+      </div>
     </header>
 
     <GlassCard label="Новый пост">
@@ -34,7 +37,9 @@ import GlassButton from '../components/GlassButton.vue';
 import GlassCard from '../components/GlassCard.vue';
 import { api, clearToken, type Post } from '../api';
 
-const emit = defineEmits<{ (e: 'logout'): void }>();
+defineProps<{ isOwner?: boolean }>();
+
+const emit = defineEmits<{ (e: 'logout'): void; (e: 'control'): void }>();
 
 const posts = ref<Post[]>([]);
 const draft = ref('');
@@ -77,7 +82,8 @@ onMounted(load);
 
 <style scoped>
 .page { min-height: 100vh; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; }
-.top { display: flex; align-items: center; justify-content: space-between; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.top-actions { display: flex; align-items: center; gap: 8px; }
 .logo { font-size: 22px; letter-spacing: 0.08em; color: var(--a5-green); font-weight: 700; }
 .composer { display: flex; flex-direction: column; gap: 10px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

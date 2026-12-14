@@ -133,6 +133,21 @@ export function listComments(db: Db, postId: string, limit = 200): CommentView[]
   }));
 }
 
+export interface ProfileView {
+  id: string;
+  handle: string;
+  name: string;
+  kind: 'human' | 'bot';
+  role: 'owner' | 'admin' | 'member';
+}
+
+export function getProfile(db: Db, profileId: string): ProfileView | null {
+  const row = db
+    .prepare('SELECT id, handle, name, kind, role FROM profiles WHERE id = ?')
+    .get(profileId) as ProfileView | undefined;
+  return row ?? null;
+}
+
 export function getRole(db: Db, profileId: string): string | null {
   const row = db.prepare('SELECT role FROM profiles WHERE id = ?').get(profileId) as { role: string } | undefined;
   return row?.role ?? null;

@@ -26,6 +26,27 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   return json as T;
 }
 
+export interface Profile {
+  id: string;
+  handle: string;
+  name: string;
+  kind: 'human' | 'bot';
+  role: 'owner' | 'admin' | 'member';
+}
+
+export interface SiteStats {
+  profiles: number;
+  posts: number;
+  comments: number;
+  invites: number;
+}
+
+// Текущий профиль: роль нужна, чтобы показывать пульт только владельцу.
+export async function loadMe(): Promise<Profile> {
+  const res = await api<{ profile: Profile }>('GET', '/api/me');
+  return res.profile;
+}
+
 export interface Post {
   id: string;
   authorId: string;
