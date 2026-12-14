@@ -114,3 +114,24 @@ export async function setFollow(handle: string, follow: boolean): Promise<void> 
   const path = `/api/profiles/${encodeURIComponent(handle)}/follow`;
   await api(follow ? 'POST' : 'DELETE', path);
 }
+
+export interface MiniApp {
+  slug: string;
+  title: string;
+  subtitle: string;
+  kind: 'internal' | 'external';
+  glyph: string;
+  accent: number;
+  url?: string;
+}
+
+// Каталог мини-приложений доступен только вошедшим.
+export async function loadApps(): Promise<MiniApp[]> {
+  const res = await api<{ apps: MiniApp[] }>('GET', '/api/apps');
+  return res.apps;
+}
+
+export async function loadApp(slug: string): Promise<MiniApp> {
+  const res = await api<{ app: MiniApp }>('GET', `/api/apps/${encodeURIComponent(slug)}`);
+  return res.app;
+}
