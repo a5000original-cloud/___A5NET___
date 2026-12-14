@@ -34,9 +34,14 @@ export function createApp(db: Db, secret: string) {
     }
     const normalized = normalizeHandle(handle);
     if (!normalized) return res.status(400).json({ error: 'Ник: 3–20 латинских букв, цифр и _.' });
-    if (!consumeInvite(db, code)) return res.status(403).json({ error: 'Код недействителен.' });
+    // Инвайт и профиль в одной транзакции: если ник занят, использование инвайта откатывается.
+    const join = db.transaction(() => {
+      if (!consumeInvite(db, code)) return null;
+      return createProfile(db, normalized, name.trim().slice(0, 60));
+    });
     try {
-      const profileId = createProfile(db, normalized, name.trim().slice(0, 60));
+      const profileId = join();
+      if (!profileId) return res.status(403).json({ error: 'Код недействителен.' });
       return res.status(201).json({ profileId, token: signToken(profileId, secret) });
     } catch {
       return res.status(409).json({ error: 'Ник уже занят.' });
