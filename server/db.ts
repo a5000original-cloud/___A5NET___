@@ -27,9 +27,20 @@ CREATE TABLE IF NOT EXISTS posts (
   title TEXT NOT NULL DEFAULT '',
   content TEXT NOT NULL DEFAULT '',
   media_url TEXT NOT NULL DEFAULT '',
+  topics TEXT NOT NULL DEFAULT '[]',
+  cover_hue INTEGER NOT NULL DEFAULT 0,
+  pinned INTEGER NOT NULL DEFAULT 0,
   hype_score INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+
+-- Просмотры считаются по людям, а не по нажатиям: одна строка на человека и пост.
+CREATE TABLE IF NOT EXISTS post_views (
+  post_id TEXT NOT NULL REFERENCES posts(id),
+  profile_id TEXT NOT NULL REFERENCES profiles(id),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (post_id, profile_id)
 );
 
 CREATE TABLE IF NOT EXISTS comments (
@@ -108,5 +119,8 @@ export function openDb(path = ':memory:'): Db {
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
   ensureColumn(db, 'profiles', 'city', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'posts', 'topics', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, 'posts', 'cover_hue', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'posts', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
   return db;
 }

@@ -68,6 +68,10 @@ export interface Post {
   type: string;
   title: string;
   content: string;
+  topics: string[];
+  coverHue: number;
+  pinned: boolean;
+  views: number;
   likes: number;
   dislikes: number;
   comments: number;

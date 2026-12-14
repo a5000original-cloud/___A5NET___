@@ -287,3 +287,97 @@ test('лента и профиль показывают ник автора', ()
     assert.equal(page.posts.length, 1);
     assert.equal(page.posts[0].content, 'мой пост');
   }));
+
+test('темы поста сохраняются, фильтруются по теме и типу, кривые отклоняются', () =>
+  withServer(async (call) => {
+    const { token } = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'zoya', name: 'Зоя' })).json;
+    const made = await call(
+      'POST',
+      '/api/posts',
+      { type: 'photo', content: 'снимок', topics: ['Жизнь', '#A5NET', 'жизнь'] },
+      token,
+    );
+    assert.equal(made.status, 201);
+
+    const feed = (await call('GET', '/api/posts')).json.posts;
+    assert.equal(feed.length, 1);
+    assert.deepEqual(feed[0].topics, ['жизнь', 'a5net']);
+    assert.equal(feed[0].type, 'photo');
+    assert.equal(feed[0].pinned, false);
+    assert.equal(feed[0].views, 0);
+    assert.ok(feed[0].coverHue >= 140 && feed[0].coverHue <= 180);
+
+    assert.equal((await call('GET', '/api/posts?topic=a5net')).json.posts.length, 1);
+    assert.equal((await call('GET', '/api/posts?topic=#a5net')).json.posts.length, 1);
+    assert.equal((await call('GET', '/api/posts?topic=music')).json.posts.length, 0);
+    assert.equal((await call('GET', '/api/posts?type=photo')).json.posts.length, 1);
+    assert.equal((await call('GET', '/api/posts?type=text')).json.posts.length, 0);
+    assert.equal((await call('GET', '/api/posts?type=nope')).status, 400);
+
+    const tooMany = await call('POST', '/api/posts', { type: 'text', content: 'x', topics: ['раз', 'два', 'три', 'четыре'] }, token);
+    assert.equal(tooMany.status, 400);
+    const notArray = await call('POST', '/api/posts', { type: 'text', content: 'x', topics: 'жизнь' }, token);
+    assert.equal(notArray.status, 400);
+    const badTag = await call('POST', '/api/posts', { type: 'text', content: 'x', topics: ['a'] }, token);
+    assert.equal(badTag.status, 400);
+  }));
+
+test('просмотры не растут от лайков и считаются один раз на человека', () =>
+  withServer(async (call) => {
+    const anna = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'anna', name: 'Анна' })).json;
+    const boris = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'boris', name: 'Борис' })).json;
+    const postId = (await call('POST', '/api/posts', { type: 'text', content: 'пост' }, anna.token)).json.id;
+
+    // Лайк и дизлайк — не просмотры.
+    await call('POST', `/api/posts/${postId}/reactions`, { type: 'like' }, boris.token);
+    assert.equal((await call('GET', '/api/posts')).json.posts[0].views, 0);
+
+    assert.equal((await call('POST', '/api/posts/views', { ids: [postId] })).status, 401);
+
+    let views = (await call('POST', '/api/posts/views', { ids: [postId] }, boris.token)).json.views;
+    assert.equal(views[postId], 1);
+    // Повторный показ ленты тем же человеком не добавляет просмотр.
+    views = (await call('POST', '/api/posts/views', { ids: [postId, postId] }, boris.token)).json.views;
+    assert.equal(views[postId], 1);
+    views = (await call('POST', '/api/posts/views', { ids: [postId] }, anna.token)).json.views;
+    assert.equal(views[postId], 2);
+
+    await call('POST', `/api/posts/${postId}/reactions`, { type: 'dislike' }, anna.token);
+    assert.equal((await call('GET', '/api/posts')).json.posts[0].views, 2);
+
+    // Неизвестные посты не создают строк и не ломают ответ.
+    assert.deepEqual((await call('POST', '/api/posts/views', { ids: ['nope'] }, boris.token)).json.views, {});
+    assert.equal((await call('POST', '/api/posts/views', { ids: 'nope' }, boris.token)).status, 400);
+    assert.equal(
+      (await call('POST', '/api/posts/views', { ids: Array.from({ length: 51 }, (_v, i) => `id-${i}`) }, boris.token)).status,
+      400,
+    );
+  }));
+
+test('закрепляет только владелец, популярное считается по вовлечённости', () =>
+  withServer(async (call, db) => {
+    const owner = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'owner4', name: 'Владелец' })).json;
+    const author = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'mira', name: 'Мира' })).json;
+    setRoleByHandle(db, 'owner4', 'owner');
+
+    const liked = (await call('POST', '/api/posts', { type: 'text', content: 'обсуждаемый' }, author.token)).json.id;
+    await call('POST', `/api/posts/${liked}/reactions`, { type: 'like' }, owner.token);
+    const quiet = (await call('POST', '/api/posts', { type: 'text', content: 'тихий' }, author.token)).json.id;
+
+    const top = (await call('GET', '/api/posts?sort=top')).json.posts;
+    assert.equal(top[0].id, liked);
+    assert.equal((await call('GET', '/api/posts?sort=top')).json.posts.length, 2);
+
+    assert.equal((await call('POST', `/api/control/posts/${quiet}/pin`, {}, author.token)).status, 403);
+    assert.equal((await call('POST', `/api/control/posts/${quiet}/pin`, {}, owner.token)).status, 200);
+
+    // Закреплённый пост выше любого рейтинга.
+    const pinned = (await call('GET', '/api/posts?sort=top')).json.posts;
+    assert.equal(pinned[0].id, quiet);
+    assert.equal(pinned[0].pinned, true);
+
+    assert.equal((await call('DELETE', `/api/control/posts/${quiet}/pin`, undefined, owner.token)).status, 200);
+    assert.equal((await call('GET', '/api/posts?sort=top')).json.posts[0].id, liked);
+
+    assert.equal((await call('POST', '/api/control/posts/unknown/pin', {}, owner.token)).status, 404);
+  }));

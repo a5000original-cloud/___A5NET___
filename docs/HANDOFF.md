@@ -18,6 +18,7 @@
 - Этап 7 — пульт владельца в интерфейсе: `src/views/ControlView.vue` (статистика и создание инвайта, код показывается один раз), `GET /api/me` для роли. Кнопка «Пульт» видна только владельцу.
 - Этап 8 — комментарии в ленте: раскрытие ветки, список из `GET /api/posts/:id/comments`, отправка через `POST /api/posts/:id/comments`. Неактивные стеклянные кнопки притушены.
 - Этап 9 — премиум-предметы: `server/premium.ts`, выдача владельцем (`POST /api/control/premium/items`, `POST /api/control/premium/awards`), галерея `src/views/ProfileView.vue` через `GET /api/profiles/:handle/premium`.
+- Этап 13 по плану `docs/PORT-AUDIT.md` — лента: темы у постов (до трёх меток), карточки с типом и обложкой-градиентом без файлов, сортировка «Новое» / «Популярное», закрепление поста владельцем (`POST`/`DELETE /api/control/posts/:id/pin`), просмотры по людям (`post_views`, `POST /api/posts/views`). Лайки и дизлайки просмотры не меняют — баг старого A5NET не перенесён.
 
 ## Команды
 ```
