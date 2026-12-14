@@ -8,7 +8,7 @@ test('схема создаётся и содержит все таблицы', 
   const names = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[])
     .map((r) => r.name)
     .sort();
-  assert.deepEqual(names, [
+  const expected = [
     'bot_memories',
     'comments',
     'invites',
@@ -17,7 +17,8 @@ test('схема создаётся и содержит все таблицы', 
     'posts',
     'profiles',
     'reactions',
-  ]);
+  ];
+  assert.deepEqual(names, [...expected].sort());
   db.close();
 });
 
