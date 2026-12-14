@@ -37,3 +37,11 @@ export interface Post {
   comments: number;
   createdAt: string;
 }
+
+export interface Comment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+}

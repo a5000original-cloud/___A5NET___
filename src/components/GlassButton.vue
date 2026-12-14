@@ -43,6 +43,8 @@ defineProps<{
   pointer-events: none;
 }
 .glass-btn:active { transform: scale(0.97); }
+.glass-btn:disabled { opacity: 0.45; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); cursor: not-allowed; }
+.glass-btn:disabled:active { transform: none; }
 .glass-btn--pill { border-radius: 999px; }
 .glass-btn--rounded { border-radius: 20px; }
 .glass-btn--circle { border-radius: 50%; width: 64px; height: 64px; padding: 0; }

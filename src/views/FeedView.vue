@@ -20,8 +20,37 @@
       <div class="actions">
         <GlassButton shape="pill" :active="false" @click="react(post, 'like')">👍 {{ post.likes }}</GlassButton>
         <GlassButton shape="pill" :active="false" @click="react(post, 'dislike')">👎 {{ post.dislikes }}</GlassButton>
-        <span class="meta">💬 {{ post.comments }}</span>
+        <GlassButton shape="pill" :active="openPostId === post.id" @click="toggleComments(post)">
+          💬 {{ post.comments }}
+        </GlassButton>
       </div>
+
+      <section v-if="openPostId === post.id" class="comments">
+        <p v-if="commentsError[post.id]" class="error">{{ commentsError[post.id] }}</p>
+        <p v-else-if="!comments[post.id]?.length" class="muted">Комментариев пока нет.</p>
+        <ul v-else class="comment-list">
+          <li v-for="c in comments[post.id]" :key="c.id" class="comment">
+            <span class="comment__author">{{ c.authorName }}</span>
+            <p class="comment__text">{{ c.content }}</p>
+          </li>
+        </ul>
+        <form class="comment-form" @submit.prevent="sendComment(post)">
+          <input
+            v-model="drafts[post.id]"
+            class="field"
+            maxlength="1000"
+            placeholder="Написать комментарий…"
+          />
+          <GlassButton
+            shape="pill"
+            :active="true"
+            type="submit"
+            :disabled="!drafts[post.id]?.trim() || sending[post.id]"
+          >
+            Отправить
+          </GlassButton>
+        </form>
+      </section>
     </GlassCard>
 
     <p v-if="!posts.length && loaded" class="empty">Пока пусто. Будьте первым.</p>
@@ -32,7 +61,7 @@
 import { onMounted, ref } from 'vue';
 import GlassButton from '../components/GlassButton.vue';
 import GlassCard from '../components/GlassCard.vue';
-import { api, clearToken, type Post } from '../api';
+import { api, clearToken, type Comment, type Post } from '../api';
 
 const emit = defineEmits<{ (e: 'logout'): void }>();
 
@@ -41,6 +70,13 @@ const draft = ref('');
 const busy = ref(false);
 const error = ref('');
 const loaded = ref(false);
+
+// Комментарии грузим при раскрытии поста и держим по id поста.
+const openPostId = ref<string | null>(null);
+const comments = ref<Record<string, Comment[]>>({});
+const commentsError = ref<Record<string, string>>({});
+const drafts = ref<Record<string, string>>({});
+const sending = ref<Record<string, boolean>>({});
 
 async function load() {
   const res = await api<{ posts: Post[] }>('GET', '/api/posts');
@@ -67,6 +103,42 @@ async function react(post: Post, type: 'like' | 'dislike') {
   await load();
 }
 
+async function loadComments(post: Post) {
+  commentsError.value[post.id] = '';
+  try {
+    const res = await api<{ comments: Comment[] }>('GET', `/api/posts/${post.id}/comments`);
+    comments.value[post.id] = res.comments;
+  } catch (e) {
+    commentsError.value[post.id] = e instanceof Error ? e.message : 'Не получилось загрузить комментарии.';
+  }
+}
+
+async function toggleComments(post: Post) {
+  if (openPostId.value === post.id) {
+    openPostId.value = null;
+    return;
+  }
+  openPostId.value = post.id;
+  await loadComments(post);
+}
+
+async function sendComment(post: Post) {
+  const content = (drafts.value[post.id] ?? '').trim();
+  if (!content || sending.value[post.id]) return;
+  sending.value[post.id] = true;
+  commentsError.value[post.id] = '';
+  try {
+    await api('POST', `/api/posts/${post.id}/comments`, { content });
+    drafts.value[post.id] = '';
+    await loadComments(post);
+    await load();
+  } catch (e) {
+    commentsError.value[post.id] = e instanceof Error ? e.message : 'Не получилось отправить комментарий.';
+  } finally {
+    sending.value[post.id] = false;
+  }
+}
+
 function logout() {
   clearToken();
   emit('logout');
@@ -89,6 +161,14 @@ onMounted(load);
 .content { margin: 0 0 12px; white-space: pre-wrap; line-height: 1.5; }
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .meta { color: var(--a5-text-muted); font-size: 14px; }
+.comments { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.comment-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.comment { display: flex; flex-direction: column; gap: 2px; }
+.comment__author { font-size: 13px; font-weight: 600; color: var(--a5-text); }
+.comment__text { margin: 0; color: var(--a5-text); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.comment-form .field { flex: 1 1 180px; }
+.muted { margin: 0; color: var(--a5-text-muted); font-size: 14px; }
 .error { margin: 0; color: #ff7a7a; font-size: 14px; }
 .empty { text-align: center; color: var(--a5-text-muted); }
 </style>
