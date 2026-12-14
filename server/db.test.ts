@@ -9,6 +9,7 @@ test('схема создаётся и содержит все таблицы', 
     .map((r) => r.name)
     .sort();
   const expected = [
+    'bot_activity',
     'bot_memories',
     'comments',
     'follows',

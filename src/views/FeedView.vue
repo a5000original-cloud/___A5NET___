@@ -77,6 +77,10 @@
         </GlassButton>
       </div>
 
+      <p v-if="post.botLikes || post.botDislikes || post.botComments" class="meta bot-meta">
+        ИИ-голоса: лайки {{ post.botLikes }}, дизлайки {{ post.botDislikes }}, комментарии {{ post.botComments }}
+      </p>
+
       <section v-if="openPostId === post.id" class="comments">
         <p v-if="commentsError[post.id]" class="error">{{ commentsError[post.id] }}</p>
         <p v-else-if="!comments[post.id]?.length" class="muted">Комментариев пока нет.</p>

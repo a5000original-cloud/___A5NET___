@@ -20,6 +20,32 @@
       <p v-if="statsError" class="error">{{ statsError }}</p>
     </GlassCard>
 
+    <GlassCard label="ИИ-жители">
+      <div class="stats">
+        <div class="stat">
+          <span class="stat__value">{{ botStats?.bots ?? '—' }}</span>
+          <span class="stat__label">ИИ</span>
+        </div>
+        <div class="stat">
+          <span class="stat__value">{{ botStats?.humans ?? '—' }}</span>
+          <span class="stat__label">Люди</span>
+        </div>
+        <div class="stat">
+          <span class="stat__value">{{ botSharePercent }}</span>
+          <span class="stat__label">Доля ИИ</span>
+        </div>
+      </div>
+      <p class="hint">
+        Каждый ИИ-аккаунт помечен значком «ИИ» и не выдаёт себя за человека. Подписчиков боты не создают.
+      </p>
+      <div class="row">
+        <GlassButton shape="pill" :active="true" :disabled="botsBusy" @click="growBots">
+          {{ botsBusy ? 'Добавляем…' : 'Довести до 90%' }}
+        </GlassButton>
+      </div>
+      <p v-if="botsError" class="error">{{ botsError }}</p>
+    </GlassCard>
+
     <GlassCard label="Инвайт">
       <p class="hint">
         Код показывается один раз. В базе остаётся только его хэш, поэтому восстановить код позже нельзя.
@@ -50,7 +76,7 @@
 import { computed, onMounted, ref } from 'vue';
 import GlassButton from '../components/GlassButton.vue';
 import GlassCard from '../components/GlassCard.vue';
-import { api, type Profile, type SiteStats } from '../api';
+import { api, type FleetStats, type Profile, type SiteStats } from '../api';
 
 const props = defineProps<{ profile: Profile }>();
 const emit = defineEmits<{ (e: 'back'): void }>();
@@ -65,6 +91,13 @@ const busy = ref(false);
 const inviteError = ref('');
 const newCode = ref('');
 const copied = ref(false);
+const botStats = ref<FleetStats | null>(null);
+const botsBusy = ref(false);
+const botsError = ref('');
+
+const botSharePercent = computed(() =>
+  botStats.value ? `${Math.round(botStats.value.botShare * 100)}%` : '—',
+);
 
 const statCards = computed(() => [
   { label: 'Профили', value: stats.value?.profiles ?? '—' },
@@ -80,6 +113,30 @@ async function loadStats() {
     stats.value = res.stats;
   } catch (e) {
     statsError.value = e instanceof Error ? e.message : 'Не получилось загрузить статистику.';
+  }
+}
+
+async function loadBots() {
+  botsError.value = '';
+  try {
+    const res = await api<{ stats: FleetStats }>('GET', '/api/control/bots');
+    botStats.value = res.stats;
+  } catch (e) {
+    botsError.value = e instanceof Error ? e.message : 'Не получилось загрузить ИИ-жителей.';
+  }
+}
+
+async function growBots() {
+  botsBusy.value = true;
+  botsError.value = '';
+  try {
+    const res = await api<{ stats: FleetStats }>('POST', '/api/control/bots/fleet', {});
+    botStats.value = res.stats;
+    await loadStats();
+  } catch (e) {
+    botsError.value = e instanceof Error ? e.message : 'Не получилось добавить ИИ-аккаунты.';
+  } finally {
+    botsBusy.value = false;
   }
 }
 
@@ -115,6 +172,7 @@ onMounted(() => {
     return;
   }
   loadStats();
+  loadBots();
 });
 </script>
 

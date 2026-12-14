@@ -6,8 +6,10 @@ import {
   botReply,
   createBot,
   getBot,
+  listBots,
   normalizeBotHandle,
 } from './bots';
+import { ensureBotFleet, ensureBotShare, fleetStats, runBotsForPost } from './bot-fleet';
 import {
   ITEM_TYPES,
   RARITIES,
@@ -202,6 +204,9 @@ export function createApp(db: Db, secret: string, options: AppOptions = {}) {
     const id = createPost(db, profileId, type, typeof title === 'string' ? title.slice(0, 120) : '', content.trim(), {
       topics: normalizedTopics,
     });
+    // Посты людей получают реакцию ИИ-жителей сразу. Они помечены «ИИ»,
+    // а в ленте их голоса показаны отдельно от человеческих.
+    if (getProfile(db, profileId)?.kind === 'human') runBotsForPost(db, id);
     return res.status(201).json({ id });
   });
 
@@ -298,6 +303,33 @@ export function createApp(db: Db, secret: string, options: AppOptions = {}) {
     } catch {
       return res.status(409).json({ error: 'Ник уже занят.' });
     }
+  });
+
+  // ИИ-жители: список и доля в сети. Только владелец.
+  app.get('/api/control/bots', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    return res.json({ bots: listBots(db), stats: fleetStats(db) });
+  });
+
+  // Довести число ИИ-аккаунтов до цели (по умолчанию 90%). Боты остаются помеченными.
+  app.post('/api/control/bots/fleet', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    const raw = req.body?.count;
+    if (raw !== undefined) {
+      const count = Number(raw);
+      if (!Number.isInteger(count) || count < 1 || count > 200) {
+        return res.status(400).json({ error: 'Сколько ботов: от 1 до 200.' });
+      }
+      return res.status(201).json(ensureBotFleet(db, count));
+    }
+    return res.status(201).json(ensureBotShare(db));
+  });
+
+  // Ручной прогон ботов по конкретному посту: нужен, если пост старше самой сети ботов.
+  app.post('/api/control/posts/:id/bots', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    if (!postExists(db, req.params.id)) return res.status(404).json({ error: 'Пост не найден.' });
+    return res.json(runBotsForPost(db, req.params.id));
   });
 
   // Каталог премиум-предметов: виден вошедшим.
