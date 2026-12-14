@@ -20,6 +20,10 @@
     </GlassCard>
 
     <GlassCard v-for="post in posts" :key="post.id" class="post">
+      <div class="author">
+        <span class="author__name">{{ post.authorName }}</span>
+        <AiBadge v-if="post.authorKind === 'bot'" />
+      </div>
       <p class="content">{{ post.content }}</p>
       <div class="actions">
         <GlassButton shape="pill" :active="false" @click="react(post, 'like')">👍 {{ post.likes }}</GlassButton>
@@ -34,7 +38,10 @@
         <p v-else-if="!comments[post.id]?.length" class="muted">Комментариев пока нет.</p>
         <ul v-else class="comment-list">
           <li v-for="c in comments[post.id]" :key="c.id" class="comment">
-            <span class="comment__author">{{ c.authorName }}</span>
+            <span class="comment__author">
+              {{ c.authorName }}
+              <AiBadge v-if="c.authorKind === 'bot'" />
+            </span>
             <p class="comment__text">{{ c.content }}</p>
           </li>
         </ul>
@@ -65,6 +72,7 @@
 import { onMounted, ref } from 'vue';
 import GlassButton from '../components/GlassButton.vue';
 import GlassCard from '../components/GlassCard.vue';
+import AiBadge from '../components/AiBadge.vue';
 import { api, clearToken, type Comment, type Post } from '../api';
 
 defineProps<{ isOwner?: boolean }>();
@@ -165,6 +173,8 @@ onMounted(load);
   background: rgba(255, 255, 255, 0.04); color: var(--a5-text); font: inherit; resize: vertical; outline: none;
 }
 .field:focus { border-color: var(--a5-green); }
+.author { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.author__name { font-size: 14px; font-weight: 600; }
 .content { margin: 0 0 12px; white-space: pre-wrap; line-height: 1.5; }
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .meta { color: var(--a5-text-muted); font-size: 14px; }

@@ -5,6 +5,7 @@ import { openDb, type Db } from './db';
 import { createInvite } from './invites';
 import { createApp } from './app';
 import { setRoleByHandle } from './feed';
+import { signToken } from './auth';
 
 const SECRET = 'test-secret';
 
@@ -160,4 +161,52 @@ test('премиум-предметы: создаёт и выдаёт тольк
     await call('POST', '/api/control/premium/awards', { handle: 'pavel', itemId }, owner);
     assert.equal((await call('GET', '/api/profiles/pavel/premium')).json.items.length, 1);
     assert.equal((await call('GET', '/api/profiles/ghost/premium')).status, 404);
+  }));
+
+test('бота создаёт только владелец, профиль помечен как ИИ', () =>
+  withServer(async (call, db) => {
+    const member = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'rita', name: 'Рита' })).json.token;
+    const owner = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'chief', name: 'Владелец' })).json.token;
+    setRoleByHandle(db, 'chief', 'owner');
+
+    assert.equal((await call('POST', '/api/control/bots', { handle: 'helper', name: 'Помощник' })).status, 401);
+    assert.equal((await call('POST', '/api/control/bots', { handle: 'helper', name: 'Помощник' }, member)).status, 403);
+    assert.equal((await call('POST', '/api/control/bots', { handle: 'x', name: 'Слишком короткий' }, owner)).status, 400);
+
+    const made = await call('POST', '/api/control/bots', { handle: 'helper', name: 'Помощник', voiceTone: 'dry' }, owner);
+    assert.equal(made.status, 201);
+    assert.equal((await call('POST', '/api/control/bots', { handle: 'helper', name: 'Другой' }, owner)).status, 409);
+
+    const row = db.prepare("SELECT kind, bio FROM profiles WHERE handle = 'helper'").get() as { kind: string; bio: string };
+    assert.equal(row.kind, 'bot');
+    assert.ok(row.bio.includes('ИИ'));
+  }));
+
+test('бот отвечает на прямой вопрос и честно говорит, что он ИИ', () =>
+  withServer(async (call, db) => {
+    const human = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'sasha', name: 'Саша' })).json.token;
+    const owner = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'boss2', name: 'Владелец' })).json.token;
+    setRoleByHandle(db, 'boss2', 'owner');
+    await call('POST', '/api/control/bots', { handle: 'guide', name: 'Гид', voiceTone: 'warm' }, owner);
+    const botId = (db.prepare("SELECT id FROM profiles WHERE handle = 'guide'").get() as { id: string }).id;
+    const botToken = signToken(botId, SECRET);
+    const post = await call('POST', '/api/posts', { type: 'text', content: 'Заметка от ИИ' }, botToken);
+    assert.equal(post.status, 201);
+
+    // Обычный комментарий — бот молчит.
+    const plain = await call('POST', `/api/posts/${post.json.id}/comments`, { content: 'интересно' }, human);
+    assert.equal(plain.json.botReplyId, null);
+
+    // Прямой вопрос — бот отвечает и признаётся, что он ИИ.
+    const asked = await call('POST', `/api/posts/${post.json.id}/comments`, { content: 'Ты человек?' }, human);
+    assert.ok(asked.json.botReplyId);
+    const comments = (await call('GET', `/api/posts/${post.json.id}/comments`)).json.comments;
+    const reply = comments.find((c: any) => c.id === asked.json.botReplyId);
+    assert.equal(reply.authorKind, 'bot');
+    assert.ok(reply.content.includes('ИИ'));
+    assert.ok(reply.content.includes('не человек'));
+
+    const feed = (await call('GET', '/api/posts')).json.posts;
+    assert.equal(feed[0].authorKind, 'bot');
+    assert.equal(feed[0].authorName, 'Гид');
   }));

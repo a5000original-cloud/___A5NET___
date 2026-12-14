@@ -6,8 +6,12 @@
     </header>
 
     <GlassCard v-if="profile" label="Профиль">
-      <h1 class="name">{{ profile.name || '@' + profile.handle }}</h1>
+      <h1 class="name">
+        {{ profile.name || '@' + profile.handle }}
+        <AiBadge v-if="profile.kind === 'bot'" />
+      </h1>
       <p class="handle">@{{ profile.handle }}</p>
+      <p v-if="profile.kind === 'bot'" class="ai-note">Это ИИ-аккаунт. Отвечает по шаблону, не человек.</p>
     </GlassCard>
 
     <GlassCard label="Премиум-предметы">
@@ -28,6 +32,7 @@
 import { onMounted, ref } from 'vue';
 import GlassButton from '../components/GlassButton.vue';
 import GlassCard from '../components/GlassCard.vue';
+import AiBadge from '../components/AiBadge.vue';
 import { api, type PremiumItem, type Profile } from '../api';
 
 const props = defineProps<{ handle: string }>();
@@ -84,6 +89,7 @@ onMounted(load);
 .logo { font-size: 22px; letter-spacing: 0.08em; color: var(--a5-green); font-weight: 700; }
 .name { margin: 0; font-size: 22px; }
 .handle { margin: 4px 0 0; color: var(--a5-text-muted); }
+.ai-note { margin: 10px 0 0; color: var(--a5-text-muted); font-size: 14px; }
 .gallery { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .item {
   display: flex; flex-direction: column; gap: 3px; padding: 14px 16px;
