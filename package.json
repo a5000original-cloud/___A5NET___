@@ -8,7 +8,7 @@
     "typecheck": "vue-tsc --noEmit",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --import tsx --test server/db.test.ts server/app.test.ts server/bot-fleet.test.ts",
+    "test": "node --import tsx --test server/db.test.ts server/app.test.ts server/bot-fleet.test.ts server/apps.test.ts",
     "start": "node --import tsx server/index.ts",
     "make-owner": "node --import tsx server/cli.ts"
   },

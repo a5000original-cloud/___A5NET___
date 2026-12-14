@@ -3,6 +3,7 @@
     <header class="top">
       <span class="logo">A5NET</span>
       <div class="top-actions">
+        <GlassButton shape="pill" @click="emit('apps')">Приложения</GlassButton>
         <GlassButton shape="pill" @click="emit('profile')">Профиль</GlassButton>
         <GlassButton v-if="isOwner" shape="pill" :active="true" @click="emit('control')">Пульт</GlassButton>
         <GlassButton shape="pill" @click="logout">Выйти</GlassButton>
@@ -130,6 +131,7 @@ const props = defineProps<{ isOwner?: boolean }>();
 const emit = defineEmits<{
   (e: 'logout'): void;
   (e: 'control'): void;
+  (e: 'apps'): void;
   (e: 'profile'): void;
   (e: 'openProfile', handle: string): void;
 }>();

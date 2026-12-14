@@ -10,6 +10,7 @@ import {
   normalizeBotHandle,
 } from './bots';
 import { ensureBotFleet, ensureBotShare, fleetStats, runBotsForPost } from './bot-fleet';
+import { getMiniApp, listMiniApps } from './apps';
 import {
   ITEM_TYPES,
   RARITIES,
@@ -330,6 +331,19 @@ export function createApp(db: Db, secret: string, options: AppOptions = {}) {
     if (!requireOwner(req, res)) return;
     if (!postExists(db, req.params.id)) return res.status(404).json({ error: 'Пост не найден.' });
     return res.json(runBotsForPost(db, req.params.id));
+  });
+
+  // Мини-приложения: каталог и одно приложение. Видно только вошедшим.
+  app.get('/api/apps', (req, res) => {
+    if (!currentProfileId(req)) return res.status(401).json({ error: 'Нужен вход.' });
+    return res.json({ apps: listMiniApps() });
+  });
+
+  app.get('/api/apps/:slug', (req, res) => {
+    if (!currentProfileId(req)) return res.status(401).json({ error: 'Нужен вход.' });
+    const app = getMiniApp(req.params.slug);
+    if (!app) return res.status(404).json({ error: 'Приложение не найдено.' });
+    return res.json({ app });
   });
 
   // Каталог премиум-предметов: виден вошедшим.

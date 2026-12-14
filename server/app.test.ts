@@ -411,3 +411,26 @@ test('ИИ-жители: доля задаётся владельцем, пос�
     assert.ok(pass.json.bots > 0);
     assert.equal((await call('POST', '/api/control/posts/nope/bots', {}, owner.token)).status, 404);
   }));
+
+test('мини-приложения видны только вошедшим, неизвестный слаг даёт 404', () =>
+  withServer(async (call) => {
+    assert.equal((await call('GET', '/api/apps')).status, 401);
+    const { token } = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'kira', name: 'Кира' })).json;
+
+    const list = await call('GET', '/api/apps', undefined, token);
+    assert.equal(list.status, 200);
+    const slugs = list.json.apps.map((app: any) => app.slug);
+    assert.ok(slugs.includes('notes'));
+    assert.equal(new Set(slugs).size, slugs.length);
+
+    const notes = await call('GET', '/api/apps/notes', undefined, token);
+    assert.equal(notes.status, 200);
+    assert.equal(notes.json.app.kind, 'internal');
+    assert.equal(notes.json.app.url, undefined);
+
+    const wiki = await call('GET', '/api/apps/wiki', undefined, token);
+    assert.equal(wiki.status, 200);
+    assert.ok(String(wiki.json.app.url).startsWith('https://'));
+
+    assert.equal((await call('GET', '/api/apps/nope', undefined, token)).status, 404);
+  }));
