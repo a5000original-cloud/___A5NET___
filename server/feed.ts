@@ -101,3 +101,58 @@ export function listPosts(db: Db, limit = 50): PostView[] {
     createdAt: r.created_at,
   }));
 }
+
+export interface CommentView {
+  id: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+}
+
+export function listComments(db: Db, postId: string, limit = 200): CommentView[] {
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.author_id, p.name AS author_name, c.content, c.created_at
+       FROM comments c JOIN profiles p ON p.id = c.author_id
+       WHERE c.post_id = ? ORDER BY c.created_at ASC LIMIT ?`,
+    )
+    .all(postId, limit) as Array<{
+    id: string;
+    author_id: string;
+    author_name: string;
+    content: string;
+    created_at: string;
+  }>;
+  return rows.map((r) => ({
+    id: r.id,
+    authorId: r.author_id,
+    authorName: r.author_name,
+    content: r.content,
+    createdAt: r.created_at,
+  }));
+}
+
+export function getRole(db: Db, profileId: string): string | null {
+  const row = db.prepare('SELECT role FROM profiles WHERE id = ?').get(profileId) as { role: string } | undefined;
+  return row?.role ?? null;
+}
+
+// Назначить роль по нику. Используется консольной командой, не через API.
+export function setRoleByHandle(db: Db, handle: string, role: 'owner' | 'admin' | 'member'): boolean {
+  const result = db
+    .prepare('UPDATE profiles SET role = ?, updated_at = ? WHERE handle = ?')
+    .run(role, new Date().toISOString(), handle);
+  return result.changes > 0;
+}
+
+export function siteStats(db: Db) {
+  const count = (table: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  return {
+    profiles: count('profiles'),
+    posts: count('posts'),
+    comments: count('comments'),
+    invites: count('invites'),
+  };
+}
