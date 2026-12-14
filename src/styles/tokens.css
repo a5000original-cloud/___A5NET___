@@ -1,0 +1,18 @@
+:root {
+  --a5-bg: #050605;
+  --a5-surface: #0c0f0c;
+  --a5-surface-2: #111611;
+  --a5-green: #2ee67a;
+  --a5-mint: #7ff6e0;
+  --a5-text: #eaf7ee;
+  --a5-text-muted: #7c8f82;
+  --a5-glass-fill: rgba(255, 255, 255, 0.06);
+  --a5-glass-blur: 24px;
+  --a5-glass-edge: linear-gradient(135deg, var(--a5-green), var(--a5-mint), var(--a5-green));
+  --a5-glow: 0 0 20px rgba(46, 230, 122, 0.18);
+}
+
+body {
+  background: var(--a5-bg);
+  color: var(--a5-text);
+}
