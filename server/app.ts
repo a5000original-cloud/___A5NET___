@@ -22,8 +22,10 @@ import {
 } from './premium';
 import {
   addComment,
+  followUser,
   getPostAuthor,
   getProfile,
+  getProfileCard,
   hasOwner,
   getProfileByHandle,
   getRole,
@@ -36,6 +38,8 @@ import {
   postExists,
   setRoleByHandle,
   toggleReaction,
+  unfollowUser,
+  updateProfile,
   type PostType,
   type ReactionType,
 } from './feed';
@@ -105,6 +109,66 @@ export function createApp(db: Db, secret: string, options: AppOptions = {}) {
     const profile = getProfile(db, profileId);
     if (!profile) return res.status(401).json({ error: 'Профиль не найден.' });
     return res.json({ profile });
+  });
+
+  // Правка своего профиля: имя, био и город. Остальные поля меняются другими сценариями.
+  app.patch('/api/me', (req, res) => {
+    const profileId = currentProfileId(req);
+    if (!profileId) return res.status(401).json({ error: 'Нужен вход.' });
+    const body = req.body ?? {};
+    const patch: { name?: string; bio?: string; city?: string } = {};
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string') return res.status(400).json({ error: 'Имя должно быть текстом.' });
+      const name = body.name.trim();
+      if (name.length < 1 || name.length > 60) return res.status(400).json({ error: 'Имя: от 1 до 60 символов.' });
+      patch.name = name;
+    }
+    if (body.bio !== undefined) {
+      if (typeof body.bio !== 'string') return res.status(400).json({ error: 'Био должно быть текстом.' });
+      const bio = body.bio.trim();
+      if (bio.length > 300) return res.status(400).json({ error: 'Био: до 300 символов.' });
+      patch.bio = bio;
+    }
+    if (body.city !== undefined) {
+      if (typeof body.city !== 'string') return res.status(400).json({ error: 'Город должен быть текстом.' });
+      const city = body.city.trim();
+      if (city.length > 60) return res.status(400).json({ error: 'Город: до 60 символов.' });
+      patch.city = city;
+    }
+    if (!Object.keys(patch).length) return res.status(400).json({ error: 'Нечего менять.' });
+    updateProfile(db, profileId, patch);
+    const me = getProfile(db, profileId);
+    const profile = me ? getProfileCard(db, me.handle, profileId) : null;
+    return res.json({ profile });
+  });
+
+  // Страница профиля: карточка и посты автора. Видна только вошедшим.
+  app.get('/api/profiles/:handle', (req, res) => {
+    const viewerId = currentProfileId(req);
+    if (!viewerId) return res.status(401).json({ error: 'Нужен вход.' });
+    const handle = req.params.handle.trim().toLowerCase();
+    const profile = getProfileCard(db, handle, viewerId);
+    if (!profile) return res.status(404).json({ error: 'Профиль не найден.' });
+    return res.json({ profile, posts: listPosts(db, { authorId: profile.id, limit: 30 }) });
+  });
+
+  // Подписка идемпотентна: повторное нажатие ничего не ломает.
+  app.post('/api/profiles/:handle/follow', (req, res) => {
+    const viewerId = currentProfileId(req);
+    if (!viewerId) return res.status(401).json({ error: 'Нужен вход.' });
+    const result = followUser(db, viewerId, req.params.handle.trim().toLowerCase());
+    if (result === 'missing') return res.status(404).json({ error: 'Профиль не найден.' });
+    if (result === 'self') return res.status(400).json({ error: 'На себя подписаться нельзя.' });
+    return res.json({ following: true });
+  });
+
+  app.delete('/api/profiles/:handle/follow', (req, res) => {
+    const viewerId = currentProfileId(req);
+    if (!viewerId) return res.status(401).json({ error: 'Нужен вход.' });
+    const result = unfollowUser(db, viewerId, req.params.handle.trim().toLowerCase());
+    if (result === 'missing') return res.status(404).json({ error: 'Профиль не найден.' });
+    if (result === 'self') return res.status(400).json({ error: 'Отписаться от себя нельзя.' });
+    return res.json({ following: false });
   });
 
   app.get('/api/posts', (_req, res) => {

@@ -21,7 +21,10 @@
 
     <GlassCard v-for="post in posts" :key="post.id" class="post">
       <div class="author">
-        <span class="author__name">{{ post.authorName }}</span>
+        <button type="button" class="author__link" @click="emit('openProfile', post.authorHandle)">
+          <span class="author__name">{{ post.authorName }}</span>
+          <span class="author__handle">@{{ post.authorHandle }}</span>
+        </button>
         <AiBadge v-if="post.authorKind === 'bot'" />
       </div>
       <p class="content">{{ post.content }}</p>
@@ -77,7 +80,12 @@ import { api, clearToken, type Comment, type Post } from '../api';
 
 defineProps<{ isOwner?: boolean }>();
 
-const emit = defineEmits<{ (e: 'logout'): void; (e: 'control'): void; (e: 'profile'): void }>();
+const emit = defineEmits<{
+  (e: 'logout'): void;
+  (e: 'control'): void;
+  (e: 'profile'): void;
+  (e: 'openProfile', handle: string): void;
+}>();
 
 const posts = ref<Post[]>([]);
 const draft = ref('');
@@ -188,4 +196,17 @@ onMounted(load);
 .muted { margin: 0; color: var(--a5-text-muted); font-size: 14px; }
 .error { margin: 0; color: #ff7a7a; font-size: 14px; }
 .empty { text-align: center; color: var(--a5-text-muted); }
+.author__link {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.author__link:hover .author__name { color: var(--a5-green); }
+.author__handle { font-size: 13px; color: var(--a5-text-muted); }
 </style>

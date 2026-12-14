@@ -8,6 +8,7 @@ export interface PostView {
   id: string;
   authorId: string;
   authorName: string;
+  authorHandle: string;
   authorKind: 'human' | 'bot';
   type: PostType;
   title: string;
@@ -78,20 +79,28 @@ export function toggleReaction(db: Db, postId: string, profileId: string, type: 
   return current ? 'replaced' : 'added';
 }
 
-export function listPosts(db: Db, limit = 50): PostView[] {
+export function listPosts(
+  db: Db,
+  options: { limit?: number; authorId?: string } = {},
+): PostView[] {
+  const limit = options.limit ?? 50;
+  const authorId = options.authorId ?? null;
   const rows = db
     .prepare(
-      `SELECT p.id, p.author_id, a.name AS author_name, a.kind AS author_kind, p.type, p.title, p.content, p.created_at,
+      `SELECT p.id, p.author_id, a.name AS author_name, a.handle AS author_handle, a.kind AS author_kind,
+        p.type, p.title, p.content, p.created_at,
         (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'like') AS likes,
         (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'dislike') AS dislikes,
         (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comments
        FROM posts p JOIN profiles a ON a.id = p.author_id
-       ORDER BY p.created_at DESC LIMIT ?`,
+       WHERE (@authorId IS NULL OR p.author_id = @authorId)
+       ORDER BY p.created_at DESC LIMIT @limit`,
     )
-    .all(limit) as Array<{
+    .all({ authorId, limit }) as Array<{
     id: string;
     author_id: string;
     author_name: string;
+    author_handle: string;
     author_kind: 'human' | 'bot';
     type: PostType;
     title: string;
@@ -105,6 +114,7 @@ export function listPosts(db: Db, limit = 50): PostView[] {
     id: r.id,
     authorId: r.author_id,
     authorName: r.author_name,
+    authorHandle: r.author_handle,
     authorKind: r.author_kind,
     type: r.type,
     title: r.title,
@@ -170,6 +180,114 @@ export function getProfileByHandle(db: Db, handle: string): ProfileView | null {
     .prepare('SELECT id, handle, name, kind, role FROM profiles WHERE handle = ?')
     .get(handle) as ProfileView | undefined;
   return row ?? null;
+}
+
+// Карточка профиля: то, что видно на странице человека. Счётчики считаются по базе,
+// а не хранятся в профиле, чтобы не разъезжаться с реальными подписками.
+export interface ProfileCardView extends ProfileView {
+  bio: string;
+  city: string;
+  avatarUrl: string;
+  postsCount: number;
+  followersCount: number;
+  followingCount: number;
+  isFollowing: boolean;
+  isSelf: boolean;
+}
+
+export function getProfileCard(db: Db, handle: string, viewerId: string | null): ProfileCardView | null {
+  const row = db
+    .prepare(
+      `SELECT id, handle, name, kind, role, bio, city, avatar_url,
+        (SELECT COUNT(*) FROM posts p WHERE p.author_id = profiles.id) AS posts_count,
+        (SELECT COUNT(*) FROM follows f WHERE f.followee_id = profiles.id) AS followers_count,
+        (SELECT COUNT(*) FROM follows f WHERE f.follower_id = profiles.id) AS following_count,
+        EXISTS (SELECT 1 FROM follows f WHERE f.followee_id = profiles.id AND f.follower_id = @viewerId) AS is_following
+       FROM profiles WHERE handle = @handle`,
+    )
+    .get({ handle, viewerId: viewerId ?? '' }) as
+    | {
+        id: string;
+        handle: string;
+        name: string;
+        kind: 'human' | 'bot';
+        role: 'owner' | 'admin' | 'member';
+        bio: string;
+        city: string;
+        avatar_url: string;
+        posts_count: number;
+        followers_count: number;
+        following_count: number;
+        is_following: number;
+      }
+    | undefined;
+  if (!row) return null;
+  return {
+    id: row.id,
+    handle: row.handle,
+    name: row.name,
+    kind: row.kind,
+    role: row.role,
+    bio: row.bio,
+    city: row.city,
+    avatarUrl: row.avatar_url,
+    postsCount: row.posts_count,
+    followersCount: row.followers_count,
+    followingCount: row.following_count,
+    isFollowing: row.is_following === 1,
+    isSelf: viewerId === row.id,
+  };
+}
+
+export type FollowResult = 'ok' | 'self' | 'missing';
+
+// Подписка идемпотентна: повторное нажатие не создаёт дубль и не падает.
+export function followUser(db: Db, followerId: string, handle: string): FollowResult {
+  const target = getProfileByHandle(db, handle);
+  if (!target) return 'missing';
+  if (target.id === followerId) return 'self';
+  db.prepare(
+    'INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)',
+  ).run(followerId, target.id, new Date().toISOString());
+  return 'ok';
+}
+
+export function unfollowUser(db: Db, followerId: string, handle: string): FollowResult {
+  const target = getProfileByHandle(db, handle);
+  if (!target) return 'missing';
+  if (target.id === followerId) return 'self';
+  db.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').run(followerId, target.id);
+  return 'ok';
+}
+
+export interface ProfilePatch {
+  name?: string;
+  bio?: string;
+  city?: string;
+}
+
+// Правка своего профиля: только эти поля, остальное меняется отдельными сценариями.
+export function updateProfile(db: Db, profileId: string, patch: ProfilePatch): boolean {
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  if (patch.name !== undefined) {
+    fields.push('name = ?');
+    values.push(patch.name);
+  }
+  if (patch.bio !== undefined) {
+    fields.push('bio = ?');
+    values.push(patch.bio);
+  }
+  if (patch.city !== undefined) {
+    fields.push('city = ?');
+    values.push(patch.city);
+  }
+  if (!fields.length) return false;
+  values.push(new Date().toISOString(), profileId);
+  const result = db
+    .prepare(`UPDATE profiles SET ${fields.join(', ')}, updated_at = ? WHERE id = ?`)
+    .run(...values);
+  return result.changes > 0;
 }
 
 export function hasOwner(db: Db): boolean {
