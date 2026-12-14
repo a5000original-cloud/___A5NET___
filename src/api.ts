@@ -50,6 +50,8 @@ export async function loadMe(): Promise<Profile> {
 export interface Post {
   id: string;
   authorId: string;
+  authorName: string;
+  authorKind: 'human' | 'bot';
   type: string;
   title: string;
   content: string;
@@ -63,6 +65,7 @@ export interface Comment {
   id: string;
   authorId: string;
   authorName: string;
+  authorKind: 'human' | 'bot';
   content: string;
   createdAt: string;
 }

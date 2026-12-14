@@ -7,6 +7,8 @@ export type ReactionType = 'like' | 'dislike';
 export interface PostView {
   id: string;
   authorId: string;
+  authorName: string;
+  authorKind: 'human' | 'bot';
   type: PostType;
   title: string;
   content: string;
@@ -41,6 +43,13 @@ export function createPost(db: Db, authorId: string, type: PostType, title: stri
   return id;
 }
 
+export function getPostAuthor(db: Db, postId: string): string | null {
+  const row = db.prepare('SELECT author_id FROM posts WHERE id = ?').get(postId) as
+    | { author_id: string }
+    | undefined;
+  return row?.author_id ?? null;
+}
+
 export function postExists(db: Db, postId: string): boolean {
   return !!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId);
 }
@@ -72,15 +81,18 @@ export function toggleReaction(db: Db, postId: string, profileId: string, type: 
 export function listPosts(db: Db, limit = 50): PostView[] {
   const rows = db
     .prepare(
-      `SELECT p.id, p.author_id, p.type, p.title, p.content, p.created_at,
+      `SELECT p.id, p.author_id, a.name AS author_name, a.kind AS author_kind, p.type, p.title, p.content, p.created_at,
         (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'like') AS likes,
         (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'dislike') AS dislikes,
         (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comments
-       FROM posts p ORDER BY p.created_at DESC LIMIT ?`,
+       FROM posts p JOIN profiles a ON a.id = p.author_id
+       ORDER BY p.created_at DESC LIMIT ?`,
     )
     .all(limit) as Array<{
     id: string;
     author_id: string;
+    author_name: string;
+    author_kind: 'human' | 'bot';
     type: PostType;
     title: string;
     content: string;
@@ -92,6 +104,8 @@ export function listPosts(db: Db, limit = 50): PostView[] {
   return rows.map((r) => ({
     id: r.id,
     authorId: r.author_id,
+    authorName: r.author_name,
+    authorKind: r.author_kind,
     type: r.type,
     title: r.title,
     content: r.content,
@@ -106,6 +120,7 @@ export interface CommentView {
   id: string;
   authorId: string;
   authorName: string;
+  authorKind: 'human' | 'bot';
   content: string;
   createdAt: string;
 }
@@ -113,7 +128,7 @@ export interface CommentView {
 export function listComments(db: Db, postId: string, limit = 200): CommentView[] {
   const rows = db
     .prepare(
-      `SELECT c.id, c.author_id, p.name AS author_name, c.content, c.created_at
+      `SELECT c.id, c.author_id, p.name AS author_name, p.kind AS author_kind, c.content, c.created_at
        FROM comments c JOIN profiles p ON p.id = c.author_id
        WHERE c.post_id = ? ORDER BY c.created_at ASC LIMIT ?`,
     )
@@ -121,6 +136,7 @@ export function listComments(db: Db, postId: string, limit = 200): CommentView[]
     id: string;
     author_id: string;
     author_name: string;
+    author_kind: 'human' | 'bot';
     content: string;
     created_at: string;
   }>;
@@ -128,6 +144,7 @@ export function listComments(db: Db, postId: string, limit = 200): CommentView[]
     id: r.id,
     authorId: r.author_id,
     authorName: r.author_name,
+    authorKind: r.author_kind,
     content: r.content,
     createdAt: r.created_at,
   }));

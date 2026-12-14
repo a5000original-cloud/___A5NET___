@@ -3,6 +3,12 @@ import type { Db } from './db';
 import { consumeInvite, createInviteCode } from './invites';
 import { signToken, verifyToken } from './auth';
 import {
+  botReply,
+  createBot,
+  getBot,
+  normalizeBotHandle,
+} from './bots';
+import {
   ITEM_TYPES,
   RARITIES,
   awardItem,
@@ -16,6 +22,7 @@ import {
 } from './premium';
 import {
   addComment,
+  getPostAuthor,
   getProfile,
   getProfileByHandle,
   getRole,
@@ -112,7 +119,12 @@ export function createApp(db: Db, secret: string) {
       return res.status(400).json({ error: 'Комментарий: от 1 до 1000 символов.' });
     }
     const id = addComment(db, req.params.id, profileId, content.trim());
-    return res.status(201).json({ id });
+    // Бот отвечает на прямой вопрос и всегда говорит, что он ИИ.
+    const authorId = getPostAuthor(db, req.params.id);
+    const bot = authorId ? getBot(db, authorId) : null;
+    const reply = bot && bot.id !== profileId ? botReply(bot, content.trim()) : null;
+    const botReplyId = reply ? addComment(db, req.params.id, bot!.id, reply) : null;
+    return res.status(201).json({ id, botReplyId });
   });
 
   app.post('/api/posts/:id/reactions', (req, res) => {
@@ -143,6 +155,28 @@ export function createApp(db: Db, secret: string) {
   app.get('/api/control/stats', (req, res) => {
     if (!requireOwner(req, res)) return;
     return res.json({ stats: siteStats(db) });
+  });
+
+  // Создание ИИ-аккаунта — только владелец. Метка «ИИ» ставится автоматически.
+  app.post('/api/control/bots', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    const { handle, name, voiceTone, interests } = req.body ?? {};
+    if (typeof handle !== 'string') return res.status(400).json({ error: 'Нужен ник.' });
+    const normalized = normalizeBotHandle(handle);
+    if (!normalized) return res.status(400).json({ error: 'Ник: 3–20 латинских букв, цифр и _.' });
+    if (typeof name !== 'string' || name.trim().length === 0 || name.length > 60) {
+      return res.status(400).json({ error: 'Имя: от 1 до 60 символов.' });
+    }
+    const tone = typeof voiceTone === 'string' ? voiceTone.slice(0, 40) : '';
+    const list = Array.isArray(interests)
+      ? interests.filter((i): i is string => typeof i === 'string').slice(0, 5).map((i) => i.slice(0, 40))
+      : [];
+    try {
+      const id = createBot(db, normalized, name.trim(), tone, list);
+      return res.status(201).json({ id });
+    } catch {
+      return res.status(409).json({ error: 'Ник уже занят.' });
+    }
   });
 
   // Каталог премиум-предметов: виден вошедшим.
