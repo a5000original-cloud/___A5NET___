@@ -96,9 +96,10 @@ test('комментарии выводятся с именем автора', (
 test('инвайты создаёт только владелец, созданный код работает', () =>
   withServer(async (call, db) => {
     const member = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'hugo', name: 'Уго' })).json.token;
-    assert.equal((await call('POST', '/api/control/invites', { maxUses: 1 })).status, 403);
+    assert.equal((await call('POST', '/api/control/invites', { maxUses: 1 })).status, 401);
+    assert.equal((await call('POST', '/api/control/invites', { maxUses: 1 }, member)).status, 403);
     const owner = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'owner1', name: 'Владелец' })).json.token;
-    assert.equal((await call('POST', '/api/control/invites', { maxUses: 1 })).status, 403);
+    assert.equal((await call('POST', '/api/control/invites', { maxUses: 1 }, owner)).status, 403);
     setRoleByHandle(db, 'owner1', 'owner');
     const made = await call('POST', '/api/control/invites', { maxUses: 1 }, owner);
     assert.equal(made.status, 201);
