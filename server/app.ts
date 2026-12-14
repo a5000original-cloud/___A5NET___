@@ -35,11 +35,15 @@ import {
   createProfile,
   listPosts,
   normalizeHandle,
+  normalizeTopics,
   postExists,
+  recordViews,
+  setPinned,
   setRoleByHandle,
   toggleReaction,
   unfollowUser,
   updateProfile,
+  type PostSort,
   type PostType,
   type ReactionType,
 } from './feed';
@@ -171,20 +175,47 @@ export function createApp(db: Db, secret: string, options: AppOptions = {}) {
     return res.json({ following: false });
   });
 
-  app.get('/api/posts', (_req, res) => {
-    res.json({ posts: listPosts(db) });
+  // Лента: сортировка, фильтр по типу и теме. Закреплённые посты всегда сверху.
+  app.get('/api/posts', (req, res) => {
+    const sort: PostSort = req.query.sort === 'top' ? 'top' : 'new';
+    const type = typeof req.query.type === 'string' && req.query.type ? req.query.type : undefined;
+    if (type && !POST_TYPES.includes(type as PostType)) {
+      return res.status(400).json({ error: 'Неизвестный тип поста.' });
+    }
+    const topic =
+      typeof req.query.topic === 'string' ? req.query.topic.trim().toLowerCase().replace(/^#+/, '') : '';
+    return res.json({ posts: listPosts(db, { sort, type: type as PostType | undefined, topic: topic || undefined }) });
   });
 
   app.post('/api/posts', (req, res) => {
     const profileId = currentProfileId(req);
     if (!profileId) return res.status(401).json({ error: 'Нужен вход.' });
-    const { type, title, content } = req.body ?? {};
+    const { type, title, content, topics } = req.body ?? {};
     if (!POST_TYPES.includes(type)) return res.status(400).json({ error: 'Неизвестный тип поста.' });
     if (typeof content !== 'string' || content.trim().length === 0 || content.length > 5000) {
       return res.status(400).json({ error: 'Текст: от 1 до 5000 символов.' });
     }
-    const id = createPost(db, profileId, type, typeof title === 'string' ? title.slice(0, 120) : '', content.trim());
+    const normalizedTopics = normalizeTopics(topics);
+    if (normalizedTopics === null) {
+      return res.status(400).json({ error: 'Темы: до трёх меток по 2–20 символов, буквы, цифры, _ и -.' });
+    }
+    const id = createPost(db, profileId, type, typeof title === 'string' ? title.slice(0, 120) : '', content.trim(), {
+      topics: normalizedTopics,
+    });
     return res.status(201).json({ id });
+  });
+
+  // Просмотры отмечаются пачкой после показа ленты. Повтор не добавляет просмотр,
+  // а реакции к просмотрам не относятся — счётчик нельзя накрутить лайками.
+  app.post('/api/posts/views', (req, res) => {
+    const profileId = currentProfileId(req);
+    if (!profileId) return res.status(401).json({ error: 'Нужен вход.' });
+    const { ids } = req.body ?? {};
+    if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) {
+      return res.status(400).json({ error: 'Нужен список id постов.' });
+    }
+    if (ids.length > 50) return res.status(400).json({ error: 'Не больше 50 постов за раз.' });
+    return res.json({ views: recordViews(db, ids as string[], profileId) });
   });
 
   app.post('/api/posts/:id/comments', (req, res) => {
@@ -227,6 +258,19 @@ export function createApp(db: Db, secret: string, options: AppOptions = {}) {
     }
     // Код показывается только в этом ответе: в базе хранится только хэш.
     return res.status(201).json({ code: createInviteCode(db, maxUses), maxUses });
+  });
+
+  // Закрепление поста в ленте — только владелец.
+  app.post('/api/control/posts/:id/pin', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    if (!setPinned(db, req.params.id, true)) return res.status(404).json({ error: 'Пост не найден.' });
+    return res.json({ pinned: true });
+  });
+
+  app.delete('/api/control/posts/:id/pin', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    if (!setPinned(db, req.params.id, false)) return res.status(404).json({ error: 'Пост не найден.' });
+    return res.json({ pinned: false });
   });
 
   app.get('/api/control/stats', (req, res) => {

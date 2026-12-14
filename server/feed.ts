@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from './db';
 
 export type PostType = 'text' | 'video' | 'audio' | 'photo' | 'collab';
+export type PostSort = 'new' | 'top';
 export type ReactionType = 'like' | 'dislike';
 
 export interface PostView {
@@ -13,6 +14,10 @@ export interface PostView {
   type: PostType;
   title: string;
   content: string;
+  topics: string[];
+  coverHue: number;
+  pinned: boolean;
+  views: number;
   likes: number;
   dislikes: number;
   comments: number;
@@ -20,6 +25,43 @@ export interface PostView {
 }
 
 const HANDLE_RE = /^[a-z0-9_]{3,20}$/;
+const TOPIC_RE = /^[a-zа-яё0-9_-]{2,20}$/;
+
+// Темы — короткие метки, до трёх на пост. Регистр и решётка нормализуются,
+// а кривые метки отклоняются целиком: молча выкидывать половину тем нельзя.
+export function normalizeTopics(raw: unknown): string[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return null;
+  const topics: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') return null;
+    const value = item.trim().toLowerCase().replace(/^#+/, '');
+    if (!TOPIC_RE.test(value)) return null;
+    if (!topics.includes(value)) topics.push(value);
+  }
+  return topics.length > 3 ? null : topics;
+}
+
+// Обложка без файлов: оттенок в зелёно-мятной гамме из DESIGN.md (140–180).
+function coverHueFor(seed: string): number {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) % 100000;
+  return 140 + (hash % 41);
+}
+
+function inCoverPalette(hue: number): boolean {
+  return Number.isInteger(hue) && hue >= 140 && hue <= 180;
+}
+
+function parseTopics(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string');
+  } catch {
+    return [];
+  }
+}
 
 export function normalizeHandle(raw: string): string | null {
   const value = raw.trim().toLowerCase();
@@ -35,12 +77,28 @@ export function createProfile(db: Db, handle: string, name: string): string {
   return id;
 }
 
-export function createPost(db: Db, authorId: string, type: PostType, title: string, content: string): string {
+export interface CreatePostOptions {
+  topics?: string[];
+  coverHue?: number;
+}
+
+export function createPost(
+  db: Db,
+  authorId: string,
+  type: PostType,
+  title: string,
+  content: string,
+  options: CreatePostOptions = {},
+): string {
   const id = randomUUID();
   const now = new Date().toISOString();
+  const topics = options.topics ?? [];
+  const coverHue =
+    options.coverHue !== undefined && inCoverPalette(options.coverHue) ? options.coverHue : coverHueFor(id);
   db.prepare(
-    'INSERT INTO posts (id, author_id, type, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(id, authorId, type, title, content, now, now);
+    `INSERT INTO posts (id, author_id, type, title, content, topics, cover_hue, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, authorId, type, title, content, JSON.stringify(topics), coverHue, now, now);
   return id;
 }
 
@@ -53,6 +111,37 @@ export function getPostAuthor(db: Db, postId: string): string | null {
 
 export function postExists(db: Db, postId: string): boolean {
   return !!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId);
+}
+
+// Просмотр: одна запись на человека и пост. Реакции просмотры не трогают,
+// поэтому лайки и дизлайки больше не накручивают счётчик, как в старом A5NET.
+export function recordViews(db: Db, postIds: string[], profileId: string): Record<string, number> {
+  const now = new Date().toISOString();
+  const insert = db.prepare(
+    'INSERT OR IGNORE INTO post_views (post_id, profile_id, created_at) VALUES (?, ?, ?)',
+  );
+  const count = db.prepare('SELECT COUNT(*) AS n FROM post_views WHERE post_id = ?');
+  const views: Record<string, number> = {};
+  const seen = new Set<string>();
+  const run = db.transaction(() => {
+    for (const postId of postIds) {
+      if (seen.has(postId)) continue;
+      seen.add(postId);
+      if (!postExists(db, postId)) continue;
+      insert.run(postId, profileId, now);
+      views[postId] = (count.get(postId) as { n: number }).n;
+    }
+  });
+  run();
+  return views;
+}
+
+// Закрепление поста в ленте — действие владельца, не автора.
+export function setPinned(db: Db, postId: string, pinned: boolean): boolean {
+  const result = db
+    .prepare('UPDATE posts SET pinned = ?, updated_at = ? WHERE id = ?')
+    .run(pinned ? 1 : 0, new Date().toISOString(), postId);
+  return result.changes > 0;
 }
 
 export function addComment(db: Db, postId: string, authorId: string, content: string): string {
@@ -79,24 +168,40 @@ export function toggleReaction(db: Db, postId: string, profileId: string, type: 
   return current ? 'replaced' : 'added';
 }
 
-export function listPosts(
-  db: Db,
-  options: { limit?: number; authorId?: string } = {},
-): PostView[] {
+export interface ListPostsOptions {
+  limit?: number;
+  authorId?: string;
+  sort?: PostSort;
+  type?: PostType;
+  topic?: string;
+}
+
+export function listPosts(db: Db, options: ListPostsOptions = {}): PostView[] {
   const limit = options.limit ?? 50;
   const authorId = options.authorId ?? null;
+  const type = options.type ?? null;
+  const topic = options.topic ?? null;
+  // Закреплённые всегда сверху. «Популярное» — вовлечённость, без просмотров от лайков.
+  const order =
+    options.sort === 'top'
+      ? 'pinned DESC, (likes * 3 + comments * 2 + views) DESC, created_at DESC'
+      : 'pinned DESC, created_at DESC';
   const rows = db
     .prepare(
-      `SELECT p.id, p.author_id, a.name AS author_name, a.handle AS author_handle, a.kind AS author_kind,
-        p.type, p.title, p.content, p.created_at,
-        (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'like') AS likes,
-        (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'dislike') AS dislikes,
-        (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comments
-       FROM posts p JOIN profiles a ON a.id = p.author_id
-       WHERE (@authorId IS NULL OR p.author_id = @authorId)
-       ORDER BY p.created_at DESC LIMIT @limit`,
+      `SELECT * FROM (
+        SELECT p.id, p.author_id, a.name AS author_name, a.handle AS author_handle, a.kind AS author_kind,
+          p.type, p.title, p.content, p.topics, p.cover_hue, p.pinned, p.created_at,
+          (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'like') AS likes,
+          (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'dislike') AS dislikes,
+          (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comments,
+          (SELECT COUNT(*) FROM post_views v WHERE v.post_id = p.id) AS views
+        FROM posts p JOIN profiles a ON a.id = p.author_id
+        WHERE (@authorId IS NULL OR p.author_id = @authorId)
+          AND (@type IS NULL OR p.type = @type)
+          AND (@topic IS NULL OR EXISTS (SELECT 1 FROM json_each(p.topics) t WHERE t.value = @topic))
+      ) ORDER BY ${order} LIMIT @limit`,
     )
-    .all({ authorId, limit }) as Array<{
+    .all({ authorId, type, topic, limit }) as Array<{
     id: string;
     author_id: string;
     author_name: string;
@@ -105,10 +210,14 @@ export function listPosts(
     type: PostType;
     title: string;
     content: string;
+    topics: string;
+    cover_hue: number;
+    pinned: number;
     created_at: string;
     likes: number;
     dislikes: number;
     comments: number;
+    views: number;
   }>;
   return rows.map((r) => ({
     id: r.id,
@@ -119,6 +228,11 @@ export function listPosts(
     type: r.type,
     title: r.title,
     content: r.content,
+    topics: parseTopics(r.topics),
+    // Старые посты без обложки получают оттенок из того же диапазона, а не красный ноль.
+    coverHue: inCoverPalette(r.cover_hue) ? r.cover_hue : coverHueFor(r.id),
+    pinned: r.pinned === 1,
+    views: r.views,
     likes: r.likes,
     dislikes: r.dislikes,
     comments: r.comments,
