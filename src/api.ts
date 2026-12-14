@@ -135,3 +135,17 @@ export async function loadApp(slug: string): Promise<MiniApp> {
   const res = await api<{ app: MiniApp }>('GET', `/api/apps/${encodeURIComponent(slug)}`);
   return res.app;
 }
+
+export interface ThemeInfo {
+  key: string;
+  label: string;
+  kind: 'season' | 'holiday';
+  season: 'winter' | 'spring' | 'summer' | 'autumn';
+  daysLeft: number | null;
+}
+
+// Текущее оформление считает сервер: часы устройства могут врать.
+export async function loadTheme(): Promise<ThemeInfo> {
+  const res = await api<{ theme: ThemeInfo }>('GET', '/api/theme');
+  return res.theme;
+}

@@ -434,3 +434,12 @@ test('мини-приложения видны только вошедшим, н
 
     assert.equal((await call('GET', '/api/apps/nope', undefined, token)).status, 404);
   }));
+
+test('тема отдаётся без входа и содержит сезон', () =>
+  withServer(async (call) => {
+    const res = await call('GET', '/api/theme');
+    assert.equal(res.status, 200);
+    assert.ok(typeof res.json.theme.key === 'string');
+    assert.ok(['winter', 'spring', 'summer', 'autumn'].includes(res.json.theme.season));
+    assert.ok(['season', 'holiday'].includes(res.json.theme.kind));
+  }));
