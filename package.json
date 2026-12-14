@@ -9,7 +9,8 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --import tsx --test server/db.test.ts server/app.test.ts",
-    "start": "node --import tsx server/index.ts"
+    "start": "node --import tsx server/index.ts",
+    "make-owner": "node --import tsx server/cli.ts"
   },
   "dependencies": {
     "vue": "^3.5.13",

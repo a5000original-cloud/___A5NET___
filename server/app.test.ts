@@ -1,16 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
-import { openDb } from './db';
+import { openDb, type Db } from './db';
 import { createInvite } from './invites';
 import { createApp } from './app';
+import { setRoleByHandle } from './feed';
 
 const SECRET = 'test-secret';
 
 type Call = (method: string, path: string, body?: unknown, token?: string) => Promise<{ status: number; json: any }>;
 
 // Поднимает сервер на свободном порту и гарантированно его закрывает.
-async function withServer(run: (call: Call) => Promise<void>) {
+async function withServer(run: (call: Call, db: Db) => Promise<void>) {
   const db = openDb();
   createInvite(db, 'WELCOME-1', 2);
   const server = createApp(db, SECRET).listen(0);
@@ -29,7 +30,7 @@ async function withServer(run: (call: Call) => Promise<void>) {
     return { status: res.status, json: await res.json() };
   };
   try {
-    await run(call);
+    await run(call, db);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -79,6 +80,33 @@ test('лайк снимается повторным нажатием, лент�
     assert.equal(feed[0].likes, 0);
     assert.equal(feed[0].dislikes, 1);
     assert.equal(feed[0].comments, 1);
+  }));
+
+test('комментарии выводятся с именем автора', () =>
+  withServer(async (call) => {
+    const { token } = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'fedor', name: 'Фёдор' })).json;
+    const postId = (await call('POST', '/api/posts', { type: 'text', content: 'пост' }, token)).json.id;
+    await call('POST', `/api/posts/${postId}/comments`, { content: 'привет' }, token);
+    const comments = (await call('GET', `/api/posts/${postId}/comments`)).json.comments;
+    assert.equal(comments.length, 1);
+    assert.equal(comments[0].authorName, 'Фёдор');
+    assert.equal(comments[0].content, 'привет');
+  }));
+
+test('инвайты создаёт только владелец, созданный код работает', () =>
+  withServer(async (call, db) => {
+    const member = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'hugo', name: 'Уго' })).json.token;
+    assert.equal((await call('POST', '/api/control/invites', { maxUses: 1 })).status, 403);
+    const owner = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'owner1', name: 'Владелец' })).json.token;
+    assert.equal((await call('POST', '/api/control/invites', { maxUses: 1 })).status, 403);
+    setRoleByHandle(db, 'owner1', 'owner');
+    const made = await call('POST', '/api/control/invites', { maxUses: 1 }, owner);
+    assert.equal(made.status, 201);
+    assert.ok(made.json.code.length > 10);
+    const joined = await call('POST', '/api/join', { code: made.json.code, handle: 'newbie', name: 'Новичок' });
+    assert.equal(joined.status, 201);
+    assert.equal((await call('GET', '/api/control/stats', undefined, member)).status, 403);
+    assert.equal((await call('GET', '/api/control/stats', undefined, owner)).json.stats.profiles, 3);
   }));
 
 test('подделанный токен не даёт доступ', () =>

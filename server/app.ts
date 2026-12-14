@@ -1,9 +1,12 @@
 import express from 'express';
 import type { Db } from './db';
-import { consumeInvite } from './invites';
+import { consumeInvite, createInviteCode } from './invites';
 import { signToken, verifyToken } from './auth';
 import {
   addComment,
+  getRole,
+  listComments,
+  siteStats,
   createPost,
   createProfile,
   listPosts,
@@ -24,6 +27,19 @@ export function createApp(db: Db, secret: string) {
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     return token ? verifyToken(token, secret) : null;
+  }
+
+  function requireOwner(req: express.Request, res: express.Response): string | null {
+    const profileId = currentProfileId(req);
+    if (!profileId) {
+      res.status(401).json({ error: 'Нужен вход.' });
+      return null;
+    }
+    if (getRole(db, profileId) !== 'owner') {
+      res.status(403).json({ error: 'Только для владельца.' });
+      return null;
+    }
+    return profileId;
   }
 
   // Вход по инвайту: создаём профиль и выдаём токен.
@@ -84,6 +100,26 @@ export function createApp(db: Db, secret: string) {
     if (type !== 'like' && type !== 'dislike') return res.status(400).json({ error: 'Реакция: like или dislike.' });
     const result = toggleReaction(db, req.params.id, profileId, type);
     return res.json({ result });
+  });
+
+  app.get('/api/posts/:id/comments', (req, res) => {
+    if (!postExists(db, req.params.id)) return res.status(404).json({ error: 'Пост не найден.' });
+    return res.json({ comments: listComments(db, req.params.id) });
+  });
+
+  app.post('/api/control/invites', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    const maxUses = Number(req.body?.maxUses ?? 1);
+    if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 50) {
+      return res.status(400).json({ error: 'Лимит использований: от 1 до 50.' });
+    }
+    // Код показывается только в этом ответе: в базе хранится только хэш.
+    return res.status(201).json({ code: createInviteCode(db, maxUses), maxUses });
+  });
+
+  app.get('/api/control/stats', (req, res) => {
+    if (!requireOwner(req, res)) return;
+    return res.json({ stats: siteStats(db) });
   });
 
   return app;

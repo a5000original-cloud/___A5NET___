@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Db } from './db';
 
 // В базе хранится только SHA-256 хэш кода: сам код не сохраняется.
@@ -27,4 +27,11 @@ export function consumeInvite(db: Db, code: string): boolean {
     row.id,
   );
   return true;
+}
+
+// Создаёт новый код приглашения и возвращает его один раз. В базе остаётся только хэш.
+export function createInviteCode(db: Db, maxUses = 1): string {
+  const code = randomBytes(9).toString('base64url');
+  createInvite(db, code, maxUses);
+  return code;
 }
