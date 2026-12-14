@@ -87,6 +87,15 @@ CREATE TABLE IF NOT EXISTS premium_awards (
   PRIMARY KEY (profile_id, item_id)
 );
 
+-- Что бот уже сделал в посте: защита от повторных комментариев при повторных прогонах.
+CREATE TABLE IF NOT EXISTS bot_activity (
+  post_id TEXT NOT NULL REFERENCES posts(id),
+  bot_id TEXT NOT NULL REFERENCES profiles(id),
+  kind TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (post_id, bot_id, kind)
+);
+
 CREATE TABLE IF NOT EXISTS bot_memories (
   id TEXT PRIMARY KEY,
   bot_id TEXT NOT NULL REFERENCES profiles(id),

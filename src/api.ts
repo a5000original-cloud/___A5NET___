@@ -46,6 +46,12 @@ export interface ProfileCard extends Profile {
   isSelf: boolean;
 }
 
+export interface FleetStats {
+  humans: number;
+  bots: number;
+  botShare: number;
+}
+
 export interface SiteStats {
   profiles: number;
   posts: number;
@@ -75,6 +81,9 @@ export interface Post {
   likes: number;
   dislikes: number;
   comments: number;
+  botLikes: number;
+  botDislikes: number;
+  botComments: number;
   createdAt: string;
 }
 

@@ -21,6 +21,10 @@ export interface PostView {
   likes: number;
   dislikes: number;
   comments: number;
+  // Сколько из этого сделали ИИ-аккаунты: цифры рядом с человеческими, а не вместо них.
+  botLikes: number;
+  botDislikes: number;
+  botComments: number;
   createdAt: string;
 }
 
@@ -184,7 +188,7 @@ export function listPosts(db: Db, options: ListPostsOptions = {}): PostView[] {
   // Закреплённые всегда сверху. «Популярное» — вовлечённость, без просмотров от лайков.
   const order =
     options.sort === 'top'
-      ? 'pinned DESC, (likes * 3 + comments * 2 + views) DESC, created_at DESC'
+      ? 'pinned DESC, (human_likes * 3 + human_comments * 2 + views) DESC, created_at DESC'
       : 'pinned DESC, created_at DESC';
   const rows = db
     .prepare(
@@ -194,7 +198,17 @@ export function listPosts(db: Db, options: ListPostsOptions = {}): PostView[] {
           (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'like') AS likes,
           (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id AND r.type = 'dislike') AS dislikes,
           (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comments,
-          (SELECT COUNT(*) FROM post_views v WHERE v.post_id = p.id) AS views
+          (SELECT COUNT(*) FROM post_views v WHERE v.post_id = p.id) AS views,
+          (SELECT COUNT(*) FROM reactions r JOIN profiles rp ON rp.id = r.profile_id
+            WHERE r.post_id = p.id AND r.type = 'like' AND rp.kind = 'bot') AS bot_likes,
+          (SELECT COUNT(*) FROM reactions r JOIN profiles rp ON rp.id = r.profile_id
+            WHERE r.post_id = p.id AND r.type = 'dislike' AND rp.kind = 'bot') AS bot_dislikes,
+          (SELECT COUNT(*) FROM comments c JOIN profiles cp ON cp.id = c.author_id
+            WHERE c.post_id = p.id AND cp.kind = 'bot') AS bot_comments,
+          (SELECT COUNT(*) FROM reactions r JOIN profiles rp ON rp.id = r.profile_id
+            WHERE r.post_id = p.id AND r.type = 'like' AND rp.kind = 'human') AS human_likes,
+          (SELECT COUNT(*) FROM comments c JOIN profiles cp ON cp.id = c.author_id
+            WHERE c.post_id = p.id AND cp.kind = 'human') AS human_comments
         FROM posts p JOIN profiles a ON a.id = p.author_id
         WHERE (@authorId IS NULL OR p.author_id = @authorId)
           AND (@type IS NULL OR p.type = @type)
@@ -218,6 +232,11 @@ export function listPosts(db: Db, options: ListPostsOptions = {}): PostView[] {
     dislikes: number;
     comments: number;
     views: number;
+    bot_likes: number;
+    bot_dislikes: number;
+    bot_comments: number;
+    human_likes: number;
+    human_comments: number;
   }>;
   return rows.map((r) => ({
     id: r.id,
@@ -236,6 +255,9 @@ export function listPosts(db: Db, options: ListPostsOptions = {}): PostView[] {
     likes: r.likes,
     dislikes: r.dislikes,
     comments: r.comments,
+    botLikes: r.bot_likes,
+    botDislikes: r.bot_dislikes,
+    botComments: r.bot_comments,
     createdAt: r.created_at,
   }));
 }

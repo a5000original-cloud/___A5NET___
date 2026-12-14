@@ -381,3 +381,33 @@ test('закрепляет только владелец, популярное �
 
     assert.equal((await call('POST', '/api/control/posts/unknown/pin', {}, owner.token)).status, 404);
   }));
+
+test('ИИ-жители: доля задаётся владельцем, посты людей получают реакции ботов', () =>
+  withServer(async (call, db) => {
+    const owner = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'owner5', name: 'Владелец' })).json;
+    const member = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'vera', name: 'Вера' })).json;
+    setRoleByHandle(db, 'owner5', 'owner');
+
+    assert.equal((await call('GET', '/api/control/bots', undefined, member.token)).status, 403);
+    assert.equal((await call('POST', '/api/control/bots/fleet', {}, member.token)).status, 403);
+
+    const fleet = await call('POST', '/api/control/bots/fleet', {}, owner.token);
+    assert.equal(fleet.status, 201);
+    assert.ok(fleet.json.stats.bots >= 9);
+    assert.ok(fleet.json.stats.botShare >= 0.9);
+
+    const listed = await call('GET', '/api/control/bots', undefined, owner.token);
+    assert.equal(listed.status, 200);
+    assert.equal(listed.json.bots.length, fleet.json.stats.bots);
+    assert.ok(listed.json.bots.every((bot: any) => typeof bot.handle === 'string'));
+
+    const postId = (await call('POST', '/api/posts', { type: 'text', content: 'Пост человека' }, member.token)).json.id;
+    const feed = (await call('GET', '/api/posts')).json.posts;
+    const post = feed.find((item: any) => item.id === postId);
+    assert.ok(post.botLikes + post.botDislikes > 0);
+
+    const pass = await call('POST', `/api/control/posts/${postId}/bots`, {}, owner.token);
+    assert.equal(pass.status, 200);
+    assert.ok(pass.json.bots > 0);
+    assert.equal((await call('POST', '/api/control/posts/nope/bots', {}, owner.token)).status, 404);
+  }));
