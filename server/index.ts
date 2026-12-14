@@ -10,7 +10,10 @@ if (!secret || secret.length < 16) {
 }
 
 const db = openDb(process.env.DB_PATH ?? 'a5net.db');
-const app = createApp(db, secret);
+const app = createApp(db, secret, {
+  bootstrapInvite: process.env.BOOTSTRAP_INVITE,
+  ownerHandle: process.env.OWNER_HANDLE,
+});
 
 // Собранный фронтенд (dist) отдаём с того же сервера.
 const here = path.dirname(fileURLToPath(import.meta.url));

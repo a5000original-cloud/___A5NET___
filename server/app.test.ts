@@ -12,10 +12,13 @@ const SECRET = 'test-secret';
 type Call = (method: string, path: string, body?: unknown, token?: string) => Promise<{ status: number; json: any }>;
 
 // Поднимает сервер на свободном порту и гарантированно его закрывает.
-async function withServer(run: (call: Call, db: Db) => Promise<void>) {
+async function withServer(
+  run: (call: Call, db: Db) => Promise<void>,
+  options?: { bootstrapInvite?: string; ownerHandle?: string },
+) {
   const db = openDb();
   createInvite(db, 'WELCOME-1', 2);
-  const server = createApp(db, SECRET).listen(0);
+  const server = createApp(db, SECRET, options).listen(0);
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const call: Call = async (method, path, body, token) => {
@@ -210,3 +213,17 @@ test('бот отвечает на прямой вопрос и честно г�
     assert.equal(feed[0].authorKind, 'bot');
     assert.equal(feed[0].authorName, 'Гид');
   }));
+
+test('бутстрап: инвайт из окружения работает, ник владельца получает роль', () =>
+  withServer(
+    async (call) => {
+      const owner = await call('POST', '/api/join', { code: 'BOOT-1', handle: 'boss3', name: 'Владелец' });
+      assert.equal(owner.status, 201);
+      assert.equal((await call('GET', '/api/me', undefined, owner.json.token)).json.profile.role, 'owner');
+
+      const guest = await call('POST', '/api/join', { code: 'BOOT-1', handle: 'guest1', name: 'Гость' });
+      assert.equal(guest.status, 201);
+      assert.equal((await call('GET', '/api/me', undefined, guest.json.token)).json.profile.role, 'member');
+    },
+    { bootstrapInvite: 'BOOT-1', ownerHandle: 'boss3' },
+  ));

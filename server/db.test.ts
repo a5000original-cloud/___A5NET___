@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from './db';
-import { consumeInvite, createInvite, hashInviteCode } from './invites';
+import { consumeInvite, createInvite, ensureInvite, hashInviteCode } from './invites';
 
 test('схема создаётся и содержит все таблицы', () => {
   const db = openDb();
@@ -50,5 +50,15 @@ test('роли и типы ограничены CHECK-правилами', () =>
       )
       .run(),
   );
+  db.close();
+});
+
+test('ensureInvite не создаёт дубль и не падает на повторе', () => {
+  const db = openDb();
+  assert.equal(ensureInvite(db, 'BOOT-X'), true);
+  assert.equal(ensureInvite(db, 'BOOT-X'), false);
+  const rows = db.prepare('SELECT code_hash FROM invites').all() as { code_hash: string }[];
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].code_hash, hashInviteCode('BOOT-X'));
   db.close();
 });
