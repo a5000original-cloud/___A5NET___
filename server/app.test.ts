@@ -127,3 +127,37 @@ test('текущий профиль отдаёт роль, без входа —
     setRoleByHandle(db, 'olga', 'owner');
     assert.equal((await call('GET', '/api/me', undefined, token)).json.profile.role, 'owner');
   }));
+
+test('премиум-предметы: создаёт и выдаёт только владелец, галерея показывает награду', () =>
+  withServer(async (call, db) => {
+    const member = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'pavel', name: 'Павел' })).json.token;
+    const owner = (await call('POST', '/api/join', { code: 'WELCOME-1', handle: 'boss', name: 'Владелец' })).json.token;
+    setRoleByHandle(db, 'boss', 'owner');
+
+    assert.equal((await call('POST', '/api/control/premium/items', { name: 'Печать', type: 'seal', rarity: 'rare' })).status, 401);
+    assert.equal((await call('POST', '/api/control/premium/items', { name: 'Печать', type: 'seal', rarity: 'rare' }, member)).status, 403);
+    assert.equal((await call('POST', '/api/control/premium/items', { name: 'Печать', type: 'bad', rarity: 'rare' }, owner)).status, 400);
+    assert.equal((await call('POST', '/api/control/premium/items', { name: 'Печать', type: 'seal', rarity: 'nope' }, owner)).status, 400);
+
+    const item = await call('POST', '/api/control/premium/items', { name: 'Печать', type: 'seal', rarity: 'legendary', description: 'За вклад' }, owner);
+    assert.equal(item.status, 201);
+    const itemId = item.json.id;
+
+    assert.equal((await call('GET', '/api/premium/items', undefined, member)).json.items.length, 1);
+    assert.equal((await call('POST', '/api/control/premium/awards', { handle: 'nobody', itemId }, owner)).status, 404);
+    assert.equal((await call('POST', '/api/control/premium/awards', { handle: 'pavel', itemId: 'missing' }, owner)).status, 404);
+    assert.equal((await call('POST', '/api/control/premium/awards', { handle: 'pavel', itemId }, member)).status, 403);
+    assert.equal((await call('POST', '/api/control/premium/awards', { handle: 'pavel', itemId }, owner)).status, 201);
+
+    const gallery = await call('GET', '/api/profiles/pavel/premium');
+    assert.equal(gallery.status, 200);
+    assert.equal(gallery.json.profile.handle, 'pavel');
+    assert.equal(gallery.json.items.length, 1);
+    assert.equal(gallery.json.items[0].name, 'Печать');
+    assert.equal(gallery.json.items[0].rarity, 'legendary');
+
+    // Повторная выдача не дублирует предмет.
+    await call('POST', '/api/control/premium/awards', { handle: 'pavel', itemId }, owner);
+    assert.equal((await call('GET', '/api/profiles/pavel/premium')).json.items.length, 1);
+    assert.equal((await call('GET', '/api/profiles/ghost/premium')).status, 404);
+  }));

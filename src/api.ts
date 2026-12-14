@@ -66,3 +66,11 @@ export interface Comment {
   content: string;
   createdAt: string;
 }
+
+export interface PremiumItem {
+  id: string;
+  name: string;
+  type: string;
+  rarity: string;
+  description: string;
+}
