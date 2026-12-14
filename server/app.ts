@@ -1,0 +1,85 @@
+import express from 'express';
+import type { Db } from './db';
+import { consumeInvite } from './invites';
+import { signToken, verifyToken } from './auth';
+import {
+  addComment,
+  createPost,
+  createProfile,
+  listPosts,
+  normalizeHandle,
+  postExists,
+  toggleReaction,
+  type PostType,
+  type ReactionType,
+} from './feed';
+
+const POST_TYPES: PostType[] = ['text', 'video', 'audio', 'photo', 'collab'];
+
+export function createApp(db: Db, secret: string) {
+  const app = express();
+  app.use(express.json({ limit: '32kb' }));
+
+  function currentProfileId(req: express.Request): string | null {
+    const header = req.headers.authorization ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    return token ? verifyToken(token, secret) : null;
+  }
+
+  // Вход по инвайту: создаём профиль и выдаём токен.
+  app.post('/api/join', (req, res) => {
+    const { code, handle, name } = req.body ?? {};
+    if (typeof code !== 'string' || typeof handle !== 'string' || typeof name !== 'string') {
+      return res.status(400).json({ error: 'Нужны code, handle и name.' });
+    }
+    const normalized = normalizeHandle(handle);
+    if (!normalized) return res.status(400).json({ error: 'Ник: 3–20 латинских букв, цифр и _.' });
+    if (!consumeInvite(db, code)) return res.status(403).json({ error: 'Код недействителен.' });
+    try {
+      const profileId = createProfile(db, normalized, name.trim().slice(0, 60));
+      return res.status(201).json({ profileId, token: signToken(profileId, secret) });
+    } catch {
+      return res.status(409).json({ error: 'Ник уже занят.' });
+    }
+  });
+
+  app.get('/api/posts', (_req, res) => {
+    res.json({ posts: listPosts(db) });
+  });
+
+  app.post('/api/posts', (req, res) => {
+    const profileId = currentProfileId(req);
+    if (!profileId) return res.status(401).json({ error: 'Нужен вход.' });
+    const { type, title, content } = req.body ?? {};
+    if (!POST_TYPES.includes(type)) return res.status(400).json({ error: 'Неизвестный тип поста.' });
+    if (typeof content !== 'string' || content.trim().length === 0 || content.length > 5000) {
+      return res.status(400).json({ error: 'Текст: от 1 до 5000 символов.' });
+    }
+    const id = createPost(db, profileId, type, typeof title === 'string' ? title.slice(0, 120) : '', content.trim());
+    return res.status(201).json({ id });
+  });
+
+  app.post('/api/posts/:id/comments', (req, res) => {
+    const profileId = currentProfileId(req);
+    if (!profileId) return res.status(401).json({ error: 'Нужен вход.' });
+    if (!postExists(db, req.params.id)) return res.status(404).json({ error: 'Пост не найден.' });
+    const { content } = req.body ?? {};
+    if (typeof content !== 'string' || content.trim().length === 0 || content.length > 1000) {
+      return res.status(400).json({ error: 'Комментарий: от 1 до 1000 символов.' });
+    }
+    const id = addComment(db, req.params.id, profileId, content.trim());
+    return res.status(201).json({ id });
+  });
+
+  app.post('/api/posts/:id/reactions', (req, res) => {
+    const profileId = currentProfileId(req);
+    if (!profileId) return res.status(401).json({ error: 'Нужен вход.' });
+    if (!postExists(db, req.params.id)) return res.status(404).json({ error: 'Пост не найден.' });
+    const type = req.body?.type as ReactionType;
+    if (type !== 'like' && type !== 'dislike') return res.status(400).json({ error: 'Реакция: like или dislike.' });
+    const result = toggleReaction(db, req.params.id, profileId, type);
+    return res.json({ result });
+  });
+
+  return app;
+}
