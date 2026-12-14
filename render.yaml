@@ -1,0 +1,22 @@
+# Бесплатный деплой на Render: веб-сервис Node, без Docker и без платных дисков.
+# Важно: у бесплатного тарифа файловая система временная, поэтому SQLite
+# обнуляется при перезапуске и новом деплое. Подробности — docs/DEPLOY.md.
+services:
+  - type: web
+    name: a5net
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: NODE_VERSION
+        value: "20"
+      # Задаются вручную при первом деплое: код первого инвайта и ник владельца.
+      - key: BOOTSTRAP_INVITE
+        sync: false
+      - key: OWNER_HANDLE
+        sync: false

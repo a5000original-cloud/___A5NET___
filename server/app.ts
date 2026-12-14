@@ -1,6 +1,6 @@
 import express from 'express';
 import type { Db } from './db';
-import { consumeInvite, createInviteCode } from './invites';
+import { consumeInvite, createInviteCode, ensureInvite } from './invites';
 import { signToken, verifyToken } from './auth';
 import {
   botReply,
@@ -24,6 +24,7 @@ import {
   addComment,
   getPostAuthor,
   getProfile,
+  hasOwner,
   getProfileByHandle,
   getRole,
   listComments,
@@ -33,6 +34,7 @@ import {
   listPosts,
   normalizeHandle,
   postExists,
+  setRoleByHandle,
   toggleReaction,
   type PostType,
   type ReactionType,
@@ -40,7 +42,14 @@ import {
 
 const POST_TYPES: PostType[] = ['text', 'video', 'audio', 'photo', 'collab'];
 
-export function createApp(db: Db, secret: string) {
+export interface AppOptions {
+  // Первый запуск на чистом сервере: инвайт и владелец задаются окружением.
+  bootstrapInvite?: string;
+  ownerHandle?: string;
+}
+
+export function createApp(db: Db, secret: string, options: AppOptions = {}) {
+  if (options.bootstrapInvite) ensureInvite(db, options.bootstrapInvite, 5);
   const app = express();
   app.use(express.json({ limit: '32kb' }));
 
@@ -79,6 +88,10 @@ export function createApp(db: Db, secret: string) {
     try {
       const profileId = join();
       if (!profileId) return res.status(403).json({ error: 'Код недействителен.' });
+      // Владелец из окружения становится владельцем при первом входе.
+      if (options.ownerHandle && normalized === options.ownerHandle && !hasOwner(db)) {
+        setRoleByHandle(db, normalized, 'owner');
+      }
       return res.status(201).json({ profileId, token: signToken(profileId, secret) });
     } catch {
       return res.status(409).json({ error: 'Ник уже занят.' });

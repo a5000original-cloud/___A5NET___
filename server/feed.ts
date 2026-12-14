@@ -172,6 +172,10 @@ export function getProfileByHandle(db: Db, handle: string): ProfileView | null {
   return row ?? null;
 }
 
+export function hasOwner(db: Db): boolean {
+  return !!db.prepare("SELECT 1 FROM profiles WHERE role = 'owner'").get();
+}
+
 export function getRole(db: Db, profileId: string): string | null {
   const row = db.prepare('SELECT role FROM profiles WHERE id = ?').get(profileId) as { role: string } | undefined;
   return row?.role ?? null;

@@ -16,6 +16,15 @@ export function createInvite(db: Db, code: string, maxUses = 1): string {
 }
 
 // Возвращает true, если код существует и ещё не исчерпан.
+// Идемпотентно: нужен для первого запуска, когда базы ещё нет.
+export function ensureInvite(db: Db, code: string, maxUses = 1): boolean {
+  const hash = hashInviteCode(code);
+  const row = db.prepare('SELECT id FROM invites WHERE code_hash = ?').get(hash);
+  if (row) return false;
+  createInvite(db, code, maxUses);
+  return true;
+}
+
 export function consumeInvite(db: Db, code: string): boolean {
   const hash = hashInviteCode(code);
   const row = db
