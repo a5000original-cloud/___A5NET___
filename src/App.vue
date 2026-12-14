@@ -31,7 +31,7 @@ import ControlView from './views/ControlView.vue';
 import ProfileView from './views/ProfileView.vue';
 import AppsView from './views/AppsView.vue';
 import MiniAppView from './views/MiniAppView.vue';
-import { clearToken, getToken, loadMe, type Profile } from './api';
+import { clearToken, getToken, loadMe, loadTheme, type Profile, type ThemeInfo } from './api';
 
 const loggedIn = ref(!!getToken());
 const profile = ref<Profile | null>(null);
@@ -74,5 +74,20 @@ function logout() {
   view.value = 'feed';
 }
 
-onMounted(refreshProfile);
+// Тему ставим на корень документа: цвета подхватывают все экраны сразу.
+function applyTheme(theme: ThemeInfo) {
+  const root = document.documentElement;
+  root.dataset.theme = theme.key;
+  root.dataset.season = theme.season;
+  root.dataset.themeKind = theme.kind;
+}
+
+onMounted(() => {
+  refreshProfile();
+  loadTheme()
+    .then(applyTheme)
+    .catch(() => {
+      // Без темы остаются базовые цвета: экран не ломается.
+    });
+});
 </script>

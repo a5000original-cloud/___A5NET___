@@ -11,6 +11,7 @@ import {
 } from './bots';
 import { ensureBotFleet, ensureBotShare, fleetStats, runBotsForPost } from './bot-fleet';
 import { getMiniApp, listMiniApps } from './apps';
+import { themeForDate } from './theme';
 import {
   ITEM_TYPES,
   RARITIES,
@@ -331,6 +332,11 @@ export function createApp(db: Db, secret: string, options: AppOptions = {}) {
     if (!requireOwner(req, res)) return;
     if (!postExists(db, req.params.id)) return res.status(404).json({ error: 'Пост не найден.' });
     return res.json(runBotsForPost(db, req.params.id));
+  });
+
+  // Оформление по сезону и праздникам. Открыто без входа: экран входа тоже тематический.
+  app.get('/api/theme', (_req, res) => {
+    return res.json({ theme: themeForDate(new Date()) });
   });
 
   // Мини-приложения: каталог и одно приложение. Видно только вошедшим.

@@ -10,9 +10,128 @@
   --a5-glass-blur: 24px;
   --a5-glass-edge: linear-gradient(135deg, var(--a5-green), var(--a5-mint), var(--a5-green));
   --a5-glow: 0 0 20px rgba(46, 230, 122, 0.18);
+  --a5-aura: rgba(46, 230, 122, 0.14);
+}
+
+/* Сезон задаёт общий фон и акценты. */
+:root[data-season='winter'] {
+  --a5-bg: #04070d;
+  --a5-surface: #0a111b;
+  --a5-surface-2: #0f1826;
+  --a5-green: #7fd4ff;
+  --a5-mint: #d7ecff;
+  --a5-text: #eaf4ff;
+  --a5-text-muted: #7f93a8;
+  --a5-glass-fill: rgba(255, 255, 255, 0.07);
+  --a5-glow: 0 0 22px rgba(127, 212, 255, 0.22);
+  --a5-aura: rgba(90, 170, 255, 0.18);
+}
+
+:root[data-season='spring'] {
+  --a5-bg: #050a07;
+  --a5-surface: #0b130e;
+  --a5-surface-2: #102018;
+  --a5-green: #54e39a;
+  --a5-mint: #ffc7e0;
+  --a5-text: #f2fff6;
+  --a5-text-muted: #86a48f;
+  --a5-glow: 0 0 22px rgba(84, 227, 154, 0.2);
+  --a5-aura: rgba(84, 227, 154, 0.16);
+}
+
+:root[data-season='summer'] {
+  --a5-bg: #070603;
+  --a5-surface: #121007;
+  --a5-surface-2: #1a160a;
+  --a5-green: #ffd166;
+  --a5-mint: #7ff6e0;
+  --a5-text: #fff8e8;
+  --a5-text-muted: #a49a86;
+  --a5-glow: 0 0 22px rgba(255, 209, 102, 0.22);
+  --a5-aura: rgba(255, 209, 102, 0.18);
+}
+
+:root[data-season='autumn'] {
+  --a5-bg: #0a0503;
+  --a5-surface: #150c07;
+  --a5-surface-2: #1e120b;
+  --a5-green: #ff9f5a;
+  --a5-mint: #ffd9a8;
+  --a5-text: #fff1e6;
+  --a5-text-muted: #a89286;
+  --a5-glow: 0 0 22px rgba(255, 140, 70, 0.22);
+  --a5-aura: rgba(255, 140, 70, 0.2);
+}
+
+/* Праздник перекрывает только акценты: сезонный фон остаётся. */
+:root[data-theme='new_year'] {
+  --a5-green: #ffd166;
+  --a5-mint: #9be7ff;
+  --a5-glow: 0 0 26px rgba(255, 209, 102, 0.32);
+  --a5-aura: rgba(255, 209, 102, 0.22);
+}
+
+:root[data-theme='christmas'] {
+  --a5-green: #cfe8ff;
+  --a5-mint: #9bd4ff;
+  --a5-glow: 0 0 26px rgba(190, 225, 255, 0.3);
+  --a5-aura: rgba(160, 210, 255, 0.2);
+}
+
+:root[data-theme='defender'] {
+  --a5-green: #6fc3a0;
+  --a5-mint: #cfe3d6;
+  --a5-glow: 0 0 24px rgba(111, 195, 160, 0.28);
+  --a5-aura: rgba(111, 195, 160, 0.18);
+}
+
+:root[data-theme='women'] {
+  --a5-green: #ff9ec7;
+  --a5-mint: #ffd6e7;
+  --a5-glow: 0 0 26px rgba(255, 158, 199, 0.3);
+  --a5-aura: rgba(255, 158, 199, 0.2);
+}
+
+:root[data-theme='labour'] {
+  --a5-green: #ffb86b;
+  --a5-mint: #ffe3b0;
+  --a5-glow: 0 0 24px rgba(255, 184, 107, 0.28);
+  --a5-aura: rgba(255, 184, 107, 0.18);
+}
+
+:root[data-theme='victory'] {
+  --a5-green: #ffb347;
+  --a5-mint: #ffd9a0;
+  --a5-glow: 0 0 26px rgba(255, 179, 71, 0.3);
+  --a5-aura: rgba(255, 179, 71, 0.2);
+}
+
+:root[data-theme='russia'] {
+  --a5-green: #7fb8ff;
+  --a5-mint: #ffffff;
+  --a5-glow: 0 0 24px rgba(127, 184, 255, 0.28);
+  --a5-aura: rgba(127, 184, 255, 0.18);
+}
+
+:root[data-theme='halloween'] {
+  --a5-green: #ff8a3d;
+  --a5-mint: #b98cff;
+  --a5-glow: 0 0 28px rgba(255, 138, 61, 0.32);
+  --a5-aura: rgba(150, 90, 255, 0.22);
+}
+
+:root[data-theme='unity'] {
+  --a5-green: #8fb3ff;
+  --a5-mint: #d6e4ff;
+  --a5-glow: 0 0 24px rgba(143, 179, 255, 0.28);
+  --a5-aura: rgba(143, 179, 255, 0.18);
 }
 
 body {
-  background: var(--a5-bg);
+  background:
+    radial-gradient(120% 80% at 50% 0%, var(--a5-aura), transparent 62%),
+    var(--a5-bg);
+  background-attachment: fixed;
   color: var(--a5-text);
+  transition: background-color 0.4s ease, color 0.4s ease;
 }
